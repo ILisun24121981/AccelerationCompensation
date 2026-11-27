@@ -14,6 +14,20 @@ from acc_radial.views.logic.calibration_panel import CalibrationPanel
 from acc_radial.views.templates import render_calibration_results_log
 
 
+class DraggableEdgeLabel(pg.InfLineLabel):
+    """Маркер-флажок, который двигается по вертикали вдоль линии и тащит границу по горизонтали."""
+
+    def mouseDragEvent(self, ev) -> None:
+        if self.line.movable and ev.button() == Qt.MouseButton.LeftButton:
+            vb = self.getViewBox()
+            if vb is not None:
+                view_pos = vb.mapSceneToView(ev.scenePos())
+                self.line.setValue(view_pos.x())
+            if ev.isFinish():
+                self.line.sigPositionChangeFinished.emit(self.line)
+        super().mouseDragEvent(ev)
+
+
 class CalibrationView(QDialog, Ui_CalibrationView):
     """Пассивное графическое окно калибровки центробежного ускорения (наследует от Ui_CalibrationView)."""
 
@@ -42,6 +56,8 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         self._device_number_cache = "-"
         self._current_lang = "Russian"
         self._is_cleaned_up = False
+        self._left_edge_label = None
+        self._right_edge_label = None
 
         self.loc = {
             "Russian": {
@@ -92,9 +108,37 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         self.plot_speed.setLabel('left', 'Скорость / Speed', units='об/с')
         self.plot_speed.showGrid(x=True, y=True, alpha=0.3)
 
-        # Рамка по умолчанию в 3 раза шире (6.0 с)
-        self.region_static = pg.LinearRegionItem(values=[0.0, 6.0], brush=(78, 201, 176, 55))
+        self.region_static = pg.LinearRegionItem(
+            values=(0.0, 6.0),
+            brush=(78, 201, 176, 55),
+            pen=pg.mkPen(color="#4ec9b0", width=3),
+            hoverPen=pg.mkPen(color="#ff9800", width=5),
+        )
         self.region_static.setZValue(10)
+
+        left_line, right_line = self.region_static.lines
+        left_line.mouseWidth = 14
+        right_line.mouseWidth = 14
+
+        self._left_edge_label = DraggableEdgeLabel(
+            left_line,
+            text=" ◄ ",
+            position=0.85,
+            color="#1e1e1e",
+            fill="#4ec9b0",
+            border=pg.mkPen("#ffffff", width=1),
+            movable=True,
+        )
+        self._right_edge_label = DraggableEdgeLabel(
+            right_line,
+            text=" ► ",
+            position=0.85,
+            color="#1e1e1e",
+            fill="#4ec9b0",
+            border=pg.mkPen("#ffffff", width=1),
+            movable=True,
+        )
+
         self.region_static.sigRegionChanged.connect(self._emit_region_update)
         self.plot_speed.addItem(self.region_static)
         self.plots_vbox.addWidget(self.plot_speed, 1)
@@ -229,7 +273,7 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         if len(t_rel) > 0:
             self.plot_speed.plot(t_rel, rps, pen=pg.mkPen('#569cd6', width=1.5))
             t_max = float(t_rel.item(-1))
-            self.region_static.setRegion([0.0, min(6.0, t_max * 0.45)])
+            self.region_static.setRegion((0.0, min(6.0, t_max * 0.45)))
 
     def clear_calibration_plots(self) -> None:
         self.plot_mm.clear()
@@ -237,27 +281,35 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         self.plot_x_check.clear()
         self.plot_mm.setTitle(self.lp["mm_title"])
         self.region_static.setMovable(True)
+        if self._left_edge_label:
+            self._left_edge_label.setMovable(True)
+        if self._right_edge_label:
+            self._right_edge_label.setMovable(True)
         self.panel.chk_use_bias.setEnabled(True)
 
     def display_calibration_plots(self, res: dict) -> None:
         self.region_static.setMovable(False)
+        if self._left_edge_label:
+            self._left_edge_label.setMovable(False)
+        if self._right_edge_label:
+            self._right_edge_label.setMovable(False)
         self.panel.chk_use_bias.setEnabled(False)
         th = np.linspace(0, 2 * np.pi, 200)
 
         self.plot_mm.clear()
         ry_mm, rz_mm, r_mm = res["ry_mm"], res["rz_mm"], res["radius_yz_mm"]
         self.plot_mm.plot(r_mm * np.cos(th), r_mm * np.sin(th), pen=pg.mkPen('#888888', style=Qt.PenStyle.DashLine))
-        self.plot_mm.plot([0.0, ry_mm], [0.0, rz_mm], pen=pg.mkPen('#4ec9b0', width=2.5))
-        self.plot_mm.plot([0.0], [0.0], symbol='+', symbolSize=14, symbolBrush='w', pen=None)
-        self.plot_mm.plot([ry_mm], [rz_mm], symbol='o', symbolSize=12, symbolBrush='#4ec9b0', pen=None)
+        self.plot_mm.plot((0.0, ry_mm), (0.0, rz_mm), pen=pg.mkPen('#4ec9b0', width=2.5))
+        self.plot_mm.plot((0.0,), (0.0,), symbol='+', symbolSize=14, symbolBrush='w', pen=None)
+        self.plot_mm.plot((ry_mm,), (rz_mm,), symbol='o', symbolSize=12, symbolBrush='#4ec9b0', pen=None)
         self.plot_mm.setTitle(f"{self.lp['mm_title']} | R={r_mm:.2f} мм, ∠X={res['angle_deg']:.2f}°")
 
         self.plot_parrot.clear()
         ry_p, rz_p, r_p = res["ry_parrot"], res["rz_parrot"], res["radius_yz_parrot"]
         self.plot_parrot.plot(r_p * np.cos(th), r_p * np.sin(th), pen=pg.mkPen('#888888', style=Qt.PenStyle.DashLine))
-        self.plot_parrot.plot([0.0, ry_p], [0.0, rz_p], pen=pg.mkPen('#ce9178', width=2.5))
-        self.plot_parrot.plot([0.0], [0.0], symbol='+', symbolSize=14, symbolBrush='w', pen=None)
-        self.plot_parrot.plot([ry_p], [rz_p], symbol='o', symbolSize=12, symbolBrush='#ce9178', pen=None)
+        self.plot_parrot.plot((0.0, ry_p), (0.0, rz_p), pen=pg.mkPen('#ce9178', width=2.5))
+        self.plot_parrot.plot((0.0,), (0.0,), symbol='+', symbolSize=14, symbolBrush='w', pen=None)
+        self.plot_parrot.plot((ry_p,), (rz_p,), symbol='o', symbolSize=12, symbolBrush='#ce9178', pen=None)
 
         self.plot_x_check.clear()
         t_rel = res["t_rel"]
@@ -281,6 +333,9 @@ class CalibrationView(QDialog, Ui_CalibrationView):
                 getattr(self, sig_name).disconnect()
             except Exception:
                 pass
+
+        self._left_edge_label = None
+        self._right_edge_label = None
 
         for plt_widget in (self.plot_speed, self.plot_mm, self.plot_parrot, self.plot_x_check):
             if plt_widget is not None:
