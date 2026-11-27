@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "acc-radial"
+version = "0.1.0"
+description = "Interactive PyQt6 & PyQtGraph module for accelerometer centrifugal & misalignment calibration"
+readme = "Documentation/Readme/README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=1.26.0",
+    "scipy>=1.11.0",
+    "pandas>=2.1.0",
+    "PyQt6>=6.6.0",
+    "pyqtgraph>=0.13.3",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+acc_radial = ["resources/*.qm", "views/ui/*.ui"]
