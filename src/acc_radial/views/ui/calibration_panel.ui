@@ -91,6 +91,13 @@ QFrame#params_widget QLineEdit[state="modified"] { background: #fff3cd; color: #
    </item>
    <item><spacer name="verticalSpacer"><property name="orientation"><enum>Qt::Vertical</enum></property><property name="sizeHint" stdset="0"><size><width>20</width><height>40</height></size></property></spacer></item>
    <item>
+    <widget class="QPushButton" name="btn_back">
+     <property name="minimumSize"><size><width>0</width><height>34</height></size></property>
+     <property name="styleSheet"><string notr="true">QPushButton { background-color: #6c757d; color: white; font-weight: bold; font-size: 12px; border-radius: 6px; }</string></property>
+     <property name="text"><string>Back</string></property>
+    </widget>
+   </item>
+   <item>
     <layout class="QHBoxLayout" name="export_layout" stretch="2,1">
      <item><widget class="QPushButton" name="btn_export"><property name="minimumSize"><size><width>0</width><height>34</height></size></property><property name="styleSheet"><string notr="true">QPushButton { background-color: #198754; color: white; font-weight: bold; font-size: 12px; border-radius: 6px; }</string></property><property name="text"><string>Export</string></property></widget></item>
      <item>

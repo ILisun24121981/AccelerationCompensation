@@ -12,6 +12,7 @@ class CalibrationPanel(QWidget, Ui_CalibrationPanel):
     reset_clicked = pyqtSignal()
     default_clicked = pyqtSignal()
     save_result_clicked = pyqtSignal()
+    back_clicked = pyqtSignal()
     export_clicked = pyqtSignal(str)
     gyro_bias_toggled = pyqtSignal(bool)
 
@@ -46,6 +47,7 @@ class CalibrationPanel(QWidget, Ui_CalibrationPanel):
                 "btn_reset": "Восстановить профиль",
                 "btn_default": "Профиль по умолчанию",
                 "btn_save_res": "Сохранить результат",
+                "btn_back": "Назад",
                 "btn_export": "Экспорт",
             },
             "English": {
@@ -66,6 +68,7 @@ class CalibrationPanel(QWidget, Ui_CalibrationPanel):
                 "btn_reset": "Restore Profile",
                 "btn_default": "Factory Defaults",
                 "btn_save_res": "Save Calibration Result",
+                "btn_back": "Back",
                 "btn_export": "Export",
             },
         }
@@ -80,6 +83,7 @@ class CalibrationPanel(QWidget, Ui_CalibrationPanel):
         self.btn_reset.clicked.connect(self.reset_clicked.emit)
         self.btn_default.clicked.connect(self.default_clicked.emit)
         self.btn_save_result.clicked.connect(self.save_result_clicked.emit)
+        self.btn_back.clicked.connect(self.back_clicked.emit)
         self.btn_export.clicked.connect(lambda: self.export_clicked.emit(self.combo_export_format.currentText().strip()))
         self.chk_use_bias.toggled.connect(self.gyro_bias_toggled.emit)
 
@@ -87,6 +91,7 @@ class CalibrationPanel(QWidget, Ui_CalibrationPanel):
             inp.textChanged.connect(self._check_for_modifications)
 
         self.btn_save_result.setVisible(False)
+        self.btn_back.setVisible(False)
         self.btn_save.setVisible(False)
         self.btn_reset.setVisible(False)
         self.btn_default.setVisible(False)
@@ -114,6 +119,7 @@ class CalibrationPanel(QWidget, Ui_CalibrationPanel):
         self.btn_reset.setText(lp["btn_reset"])
         self.btn_default.setText(lp["btn_default"])
         self.btn_save_result.setText(lp["btn_save_res"])
+        self.btn_back.setText(lp["btn_back"])
         self.btn_export.setText(lp["btn_export"])
 
     def set_values(self, algo_settings: dict) -> None:

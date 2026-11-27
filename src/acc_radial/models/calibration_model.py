@@ -1,3 +1,4 @@
+# Part 1 of 2
 import logging
 from typing import Iterator, Tuple, Optional, Dict, Any
 import numpy as np
@@ -33,6 +34,10 @@ class CalibrationModel:
         self.last_results = None
         self.gyro_bias_rps = 0.0
 
+    def reset_calibration_stage(self) -> None:
+        """Сбрасывает результаты расчета при возврате по кнопке Назад."""
+        self.last_results = None
+
     def set_base_acc_calibration(
         self, offsets: np.ndarray, matrix: np.ndarray, g_norm_mg: float
     ) -> None:
@@ -62,7 +67,7 @@ class CalibrationModel:
             self.gyro_bias_rps = 0.0
 
         return self.gyro_bias_rps, count
-
+# Part 2 of 2
     def run_calibration(self) -> Optional[Dict[str, Any]]:
         """Запускает робастный МНК-конвейер с учетом фазы и углового ускорения."""
         if not self.raw_data:
@@ -104,8 +109,8 @@ class CalibrationModel:
         r_par = self.last_results["R_parrot_vec"]
         tang = self.last_results["tangential_vec"]
 
-        rx, ry, rz = float(r_par), float(r_par), float(r_par)
-        tx, ty, tz = float(tang), float(tang), float(tang)
+        rx, ry, rz = float(r_par.item(0)), float(r_par.item(1)), float(r_par.item(2))
+        tx, ty, tz = float(tang.item(0)), float(tang.item(1)), float(tang.item(2))
 
         for i in range(len(t_valid)):
             w2 = float(omega_sq[i])

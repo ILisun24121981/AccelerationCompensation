@@ -45,6 +45,7 @@ class CalibrationController(QObject):
             self.view.reset_clicked.connect(self._on_reset_clicked)
             self.view.default_clicked.connect(self._on_default_clicked)
             self.view.save_result_clicked.connect(self._on_save_result_clicked)
+            self.view.back_clicked.connect(self._on_back_clicked)
             self.view.export_clicked.connect(self._on_export_clicked)
             self.view.gyro_region_changed.connect(self._on_gyro_region_changed)
         return self.view
@@ -146,7 +147,22 @@ class CalibrationController(QObject):
         self.view.display_calibration_plots(res)
         self.view.display_results(res)
         self.view.btn_save_result.setVisible(True)
+        self.view.btn_back.setVisible(True)
 # Part 3 of 3
+    def _on_back_clicked(self) -> None:
+        if not self.view or not self.model:
+            return
+        self.model.reset_calibration_stage()
+        self.view.clear_calibration_plots()
+        self.view.btn_save_result.setVisible(False)
+        self.view.btn_back.setVisible(False)
+        is_ru = self.settings_manager.current_lang == "Russian"
+        self.view.display_message(
+            "Возврат к выбору интервала покоя и параметров."
+            if is_ru
+            else "Returned to static interval and parameter selection."
+        )
+
     def _on_save_clicked(self) -> None:
         if not self.view or not self.view.validate_fields():
             return

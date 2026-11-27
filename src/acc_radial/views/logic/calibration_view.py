@@ -22,6 +22,7 @@ class CalibrationView(QDialog, Ui_CalibrationView):
     reset_clicked = pyqtSignal()
     default_clicked = pyqtSignal()
     save_result_clicked = pyqtSignal()
+    back_clicked = pyqtSignal()
     export_clicked = pyqtSignal(str)
     gyro_region_changed = pyqtSignal(float, float, bool)
 
@@ -29,6 +30,13 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         super().__init__(parent)
         self.setupUi(self)
         self.setObjectName("AccRadialMainDialog")
+
+        if hasattr(self, "main_splitter"):
+            line_h = self.log_output.fontMetrics().lineSpacing()
+            margins = self.log_output.contentsMargins()
+            six_lines_h = line_h * 6 + margins.top() + margins.bottom() + 12
+            total_h = max(self.height(), 800)
+            self.main_splitter.setSizes([total_h - six_lines_h, six_lines_h])
 
         self._result_path: Optional[Path] = None
         self._device_number_cache = "-"
@@ -68,24 +76,24 @@ class CalibrationView(QDialog, Ui_CalibrationView):
     def _mount_widgets(self) -> None:
         self.lbl_file_link.linkActivated.connect(self._open_file_folder)
 
-        # Монтируем левую панель управления в контейнер panel_vbox из .ui
         self.panel = CalibrationPanel(parent=self.panel_container)
         self.panel.start_clicked.connect(self.start_clicked.emit)
         self.panel.save_clicked.connect(self.save_clicked.emit)
         self.panel.reset_clicked.connect(self.reset_clicked.emit)
         self.panel.default_clicked.connect(self.default_clicked.emit)
         self.panel.save_result_clicked.connect(self.save_result_clicked.emit)
+        self.panel.back_clicked.connect(self.back_clicked.emit)
         self.panel.export_clicked.connect(self.export_clicked.emit)
         self.panel.gyro_bias_toggled.connect(self._emit_region_update)
         self.panel_vbox.addWidget(self.panel)
 
-        # Монтируем 4 графика pyqtgraph в контейнер plots_vbox из .ui
         self.plot_speed = pg.PlotWidget()
         self.plot_speed.setLabel('bottom', 'Время / Time', units='с')
         self.plot_speed.setLabel('left', 'Скорость / Speed', units='об/с')
         self.plot_speed.showGrid(x=True, y=True, alpha=0.3)
 
-        self.region_static = pg.LinearRegionItem(values=[0.0, 2.0], brush=(78, 201, 176, 55))
+        # Рамка по умолчанию в 3 раза шире (6.0 с)
+        self.region_static = pg.LinearRegionItem(values=[0.0, 6.0], brush=(78, 201, 176, 55))
         self.region_static.setZValue(10)
         self.region_static.sigRegionChanged.connect(self._emit_region_update)
         self.plot_speed.addItem(self.region_static)
@@ -122,6 +130,10 @@ class CalibrationView(QDialog, Ui_CalibrationView):
     @property
     def btn_save_result(self):
         return self.panel.btn_save_result
+
+    @property
+    def btn_back(self):
+        return self.panel.btn_back
 
     def _emit_region_update(self) -> None:
         t_min, t_max = self.region_static.getRegion()
@@ -217,9 +229,19 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         if len(t_rel) > 0:
             self.plot_speed.plot(t_rel, rps, pen=pg.mkPen('#569cd6', width=1.5))
             t_max = float(t_rel.item(-1))
-            self.region_static.setRegion([0.0, min(2.0, t_max * 0.15)])
+            self.region_static.setRegion([0.0, min(6.0, t_max * 0.45)])
+
+    def clear_calibration_plots(self) -> None:
+        self.plot_mm.clear()
+        self.plot_parrot.clear()
+        self.plot_x_check.clear()
+        self.plot_mm.setTitle(self.lp["mm_title"])
+        self.region_static.setMovable(True)
+        self.panel.chk_use_bias.setEnabled(True)
 
     def display_calibration_plots(self, res: dict) -> None:
+        self.region_static.setMovable(False)
+        self.panel.chk_use_bias.setEnabled(False)
         th = np.linspace(0, 2 * np.pi, 200)
 
         self.plot_mm.clear()
@@ -253,7 +275,7 @@ class CalibrationView(QDialog, Ui_CalibrationView):
 
         for sig_name in (
             "start_clicked", "save_clicked", "reset_clicked", "default_clicked",
-            "save_result_clicked", "export_clicked", "gyro_region_changed"
+            "save_result_clicked", "back_clicked", "export_clicked", "gyro_region_changed"
         ):
             try:
                 getattr(self, sig_name).disconnect()
