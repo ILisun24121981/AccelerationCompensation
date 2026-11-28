@@ -280,12 +280,90 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         self.plot_parrot.clear()
         self.plot_x_check.clear()
         self.plot_mm.setTitle(self.lp["mm_title"])
+        self.plot_parrot.setTitle(self.lp["par_title"])
         self.region_static.setMovable(True)
         if self._left_edge_label:
             self._left_edge_label.setMovable(True)
         if self._right_edge_label:
             self._right_edge_label.setMovable(True)
         self.panel.chk_use_bias.setEnabled(True)
+
+    @staticmethod
+    def _draw_vector_projection_plot(
+        plot_widget: pg.PlotWidget,
+        val_y: float,
+        val_z: float,
+        radius: float,
+        vec_color: str,
+        unit_suffix: str,
+        decimals: int,
+    ) -> None:
+        plot_widget.clear()
+        color_y = "#33ff33"
+        color_z = "#3388ff"
+
+        # Координатные оси (Y=0 горизонтальная, X=0 вертикальная)
+        plot_widget.addLine(y=0.0, pen=pg.mkPen(color=color_y, width=1.2))
+        plot_widget.addLine(x=0.0, pen=pg.mkPen(color=color_z, width=1.2))
+
+        r_safe = max(abs(radius), max(abs(val_y), abs(val_z)), 1e-6)
+        th = np.linspace(0.0, 2.0 * np.pi, 240)
+        plot_widget.plot(
+            r_safe * np.cos(th),
+            r_safe * np.sin(th),
+            pen=pg.mkPen("#888888", width=1.2, style=Qt.PenStyle.DashLine),
+        )
+
+        # Перпендикуляр и точка проекции на ось Y (зелёный)
+        plot_widget.plot((val_y, val_y), (val_z, 0.0), pen=pg.mkPen(color=color_y, width=1.8, style=Qt.PenStyle.DashLine))
+        pt_y = plot_widget.plot(
+            (val_y,),
+            (0.0,),
+            symbol="o",
+            symbolSize=10,
+            symbolBrush=color_y,
+            symbolPen=pg.mkPen("#ffffff", width=1),
+            pen=None,
+        )
+
+        # Перпендикуляр и точка проекции на ось Z (синий)
+        plot_widget.plot((val_y, 0.0), (val_z, val_z), pen=pg.mkPen(color=color_z, width=1.8, style=Qt.PenStyle.DashLine))
+        pt_z = plot_widget.plot(
+            (0.0,),
+            (val_z,),
+            symbol="o",
+            symbolSize=10,
+            symbolBrush=color_z,
+            symbolPen=pg.mkPen("#ffffff", width=1),
+            pen=None,
+        )
+
+        # Вектор смещения
+        plot_widget.plot((0.0, val_y), (0.0, val_z), pen=pg.mkPen(vec_color, width=2.5))
+        plot_widget.plot((0.0,), (0.0,), symbol="+", symbolSize=14, symbolBrush="#ffffff", pen=None)
+        plot_widget.plot(
+            (val_y,),
+            (val_z,),
+            symbol="o",
+            symbolSize=12,
+            symbolBrush=vec_color,
+            symbolPen=pg.mkPen("#ffffff", width=1),
+            pen=None,
+        )
+
+        # Легенда в левом верхнем углу прямо рядом с осью Z / Rz_parrot
+        if plot_widget.plotItem.legend is not None:
+            plot_widget.plotItem.legend.scene().removeItem(plot_widget.plotItem.legend)
+            plot_widget.plotItem.legend = None
+
+        legend = plot_widget.addLegend(offset=(10, 10), brush=(30, 30, 30, 190), pen=pg.mkPen("#555555", width=1))
+        legend.addItem(pt_y, f"Y = {val_y:.{decimals}f}{unit_suffix}")
+        legend.addItem(pt_z, f"Z = {val_z:.{decimals}f}{unit_suffix}")
+
+        # Симметричное центрирование круга
+        plot_widget.setXRange(-r_safe * 1.35, r_safe * 1.35, padding=0.05)
+        plot_widget.setYRange(-r_safe * 1.35, r_safe * 1.35, padding=0.05)
+
 
     def display_calibration_plots(self, res: dict) -> None:
         self.region_static.setMovable(False)
@@ -294,22 +372,30 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         if self._right_edge_label:
             self._right_edge_label.setMovable(False)
         self.panel.chk_use_bias.setEnabled(False)
-        th = np.linspace(0, 2 * np.pi, 200)
 
-        self.plot_mm.clear()
         ry_mm, rz_mm, r_mm = res["ry_mm"], res["rz_mm"], res["radius_yz_mm"]
-        self.plot_mm.plot(r_mm * np.cos(th), r_mm * np.sin(th), pen=pg.mkPen('#888888', style=Qt.PenStyle.DashLine))
-        self.plot_mm.plot((0.0, ry_mm), (0.0, rz_mm), pen=pg.mkPen('#4ec9b0', width=2.5))
-        self.plot_mm.plot((0.0,), (0.0,), symbol='+', symbolSize=14, symbolBrush='w', pen=None)
-        self.plot_mm.plot((ry_mm,), (rz_mm,), symbol='o', symbolSize=12, symbolBrush='#4ec9b0', pen=None)
-        self.plot_mm.setTitle(f"{self.lp['mm_title']} | R={r_mm:.2f} мм, ∠X={res['angle_deg']:.2f}°")
+        unit_mm = " мм" if self._current_lang == "Russian" else " mm"
+        self._draw_vector_projection_plot(
+            plot_widget=self.plot_mm,
+            val_y=ry_mm,
+            val_z=rz_mm,
+            radius=r_mm,
+            vec_color="#4ec9b0",
+            unit_suffix=unit_mm,
+            decimals=2,
+        )
+        self.plot_mm.setTitle(f"{self.lp['mm_title']} | R={r_mm:.2f}{unit_mm}, ∠X={res['angle_deg']:.2f}°")
 
-        self.plot_parrot.clear()
         ry_p, rz_p, r_p = res["ry_parrot"], res["rz_parrot"], res["radius_yz_parrot"]
-        self.plot_parrot.plot(r_p * np.cos(th), r_p * np.sin(th), pen=pg.mkPen('#888888', style=Qt.PenStyle.DashLine))
-        self.plot_parrot.plot((0.0, ry_p), (0.0, rz_p), pen=pg.mkPen('#ce9178', width=2.5))
-        self.plot_parrot.plot((0.0,), (0.0,), symbol='+', symbolSize=14, symbolBrush='w', pen=None)
-        self.plot_parrot.plot((ry_p,), (rz_p,), symbol='o', symbolSize=12, symbolBrush='#ce9178', pen=None)
+        self._draw_vector_projection_plot(
+            plot_widget=self.plot_parrot,
+            val_y=ry_p,
+            val_z=rz_p,
+            radius=r_p,
+            vec_color="#ce9178",
+            unit_suffix="",
+            decimals=4,
+        )
 
         self.plot_x_check.clear()
         t_rel = res["t_rel"]
