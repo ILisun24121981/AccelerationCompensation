@@ -9,11 +9,12 @@ from PyQt6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButt
 
 class StartDialog(QDialog):
     """
-    Стартовое модальное окно верификации файла сессии перед запуском калибровки acc.installation_inaccuracy_compensation.
+    Стартовое модальное окно верификации файла сессии перед запуском калибровки.
     Режимы (mode):
-      - 'missing_acc': в файле вообще нет секции acc -> кнопка 'ОК' завершает работу приложения.
-      - 'overwrite': секция acc.installation_inaccuracy_compensation уже выполнена -> предупреждение о перезаписи при сохранении.
-      - 'ready': секция acc есть, acc.installation_inaccuracy_compensation ещё не выполнена -> штатный запуск.
+      - 'missing_acc': в файле нет секции acc.calibration -> кнопка 'ОК' завершает работу приложения.
+      - 'uncompleted_acc': секция acc.calibration есть, но state != 'Completed' -> завершает работу.
+      - 'overwrite': секция acc.installation_inaccuracy_compensation уже выполнена -> предупреждение о перезаписи.
+      - 'ready': базовая калибровка acc.calibration завершена -> штатный запуск.
     """
 
     def __init__(
@@ -39,6 +40,10 @@ class StartDialog(QDialog):
                     "<br><b>В данной сессии калибровки не выполнена калибровка акселерометра</b><br><br>"
                     "Выполните калибровку акселерометра."
                 ),
+                "msg_uncompleted_acc": (
+                    "<br><b>В данной сессии калибровки не завершена калибровка акселерометра</b><br><br>"
+                    "Выполните калибровку акселерометра."
+                ),
                 "msg_overwrite": (
                     "<br><b>В данной сессии калибровки уже выполнена калибровка компенсации "
                     "геометрической неточности установки датчика акселерометра.</b><br><br>"
@@ -47,8 +52,9 @@ class StartDialog(QDialog):
                 ),
                 "msg_ready": (
                     "<br><b>Выбран файл сессии для проведения расчетов.</b><br><br>"
-                    "Параметры компенсации геометрической неточности установки датчика акселерометра"
-                    "будут рассчитаны и записаны в этот файл при нажатии кнопки сохранить результат."
+                    "Коэффициенты компенсации геометрической неточности установки датчика акселерометра "
+                    "(acc.installation_inaccuracy_compensation) будут рассчитаны и записаны в этот файл "
+                    "при нажатии кнопки сохранить результат."
                 ),
                 "btn_cancel": "Сменить файл калибровки",
                 "btn_ok": "ОК",
@@ -61,6 +67,10 @@ class StartDialog(QDialog):
                     "<br><b>Accelerometer calibration has not been performed in this session</b><br><br>"
                     "Please perform the accelerometer calibration first."
                 ),
+                "msg_uncompleted_acc": (
+                    "<br><b>Accelerometer calibration has not been completed in this session</b><br><br>"
+                    "Please perform the accelerometer calibration first."
+                ),
                 "msg_overwrite": (
                     "<br><b>Geometric installation inaccuracy compensation calibration for the accelerometer "
                     "has already been completed in this session.</b><br><br>"
@@ -69,7 +79,7 @@ class StartDialog(QDialog):
                 ),
                 "msg_ready": (
                     "<br><b>Device session file selected for execution.</b><br><br>"
-                    "Accelerometer radial compensation parameters will be calculated and written "
+                    "Accelerometer installation inaccuracy compensation parameters will be calculated and written "
                     "to this file when you click Save Result."
                 ),
                 "btn_cancel": "Change Calibration File",
@@ -92,6 +102,9 @@ class StartDialog(QDialog):
 
         if mode == "missing_acc":
             msg_html = lp["msg_missing_acc"]
+            ok_text = lp["btn_ok"]
+        elif mode == "uncompleted_acc":
+            msg_html = lp["msg_uncompleted_acc"]
             ok_text = lp["btn_ok"]
         elif mode == "overwrite":
             msg_html = lp["msg_overwrite"]
@@ -138,6 +151,6 @@ class StartDialog(QDialog):
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
-        target = self.btn_cancel if self._mode in ("missing_acc", "overwrite") else self.btn_ok
+        target = self.btn_cancel if self._mode in ("missing_acc", "uncompleted_acc", "overwrite") else self.btn_ok
         target.setFocus()
         target.setDefault(True)

@@ -36,6 +36,12 @@ class Ui_CalibrationView(object):
         self.lbl_file_link.setOpenExternalLinks(False)
         self.lbl_file_link.setObjectName("lbl_file_link")
         self.info_layout.addWidget(self.lbl_file_link)
+        self.btn_change_file = QtWidgets.QPushButton(parent=self.info_bar)
+        self.btn_change_file.setMinimumSize(QtCore.QSize(0, 26))
+        self.btn_change_file.setStyleSheet("QPushButton { background-color: #6c757d; color: white; font-weight: bold; font-size: 12px; border-radius: 4px; padding: 2px 10px; }\n"
+"QPushButton:hover { background-color: #5a6268; }")
+        self.btn_change_file.setObjectName("btn_change_file")
+        self.info_layout.addWidget(self.btn_change_file)
         spacerItem1 = QtWidgets.QSpacerItem(40, 20, QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Minimum)
         self.info_layout.addItem(spacerItem1)
         self.main_layout.addWidget(self.info_bar)
@@ -89,3 +95,4 @@ class Ui_CalibrationView(object):
         self.lbl_device.setText(_translate("CalibrationView", "<b>Device Number:</b> -"))
         self.lbl_file_title.setText(_translate("CalibrationView", "<b>Calibration File:</b>"))
         self.lbl_file_link.setText(_translate("CalibrationView", "-"))
+        self.btn_change_file.setText(_translate("CalibrationView", "Change Calibration File"))

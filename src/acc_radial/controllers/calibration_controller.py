@@ -46,6 +46,7 @@ class CalibrationController(QObject):
             self.view.default_clicked.connect(self._on_default_clicked)
             self.view.save_result_clicked.connect(self._on_save_result_clicked)
             self.view.back_clicked.connect(self._on_back_clicked)
+            self.view.change_file_clicked.connect(self._on_change_file_clicked)
             self.view.export_clicked.connect(self._on_export_clicked)
             self.view.gyro_region_changed.connect(self._on_gyro_region_changed)
         return self.view
@@ -107,6 +108,41 @@ class CalibrationController(QObject):
             else "Select static gyro interval on the speed plot and click 'Start Calibration'."
         )
 
+    def _on_change_file_clicked(self) -> None:
+        if not self.view or not self.model:
+            return
+        prev_path = self.settings_manager.calibration_file_path
+        self.workflow_controller.last_abort_reason = None
+
+        changed = self.workflow_controller.run_interactive_file_selection(parent=self.view)
+        if not changed:
+            # Если пользователь выбрал файл без завершённой калибровки acc и нажал ОК/крестик —
+            # действуем так же, как при старте: завершаем работу окна калибровки
+            if self.workflow_controller.last_abort_reason in ("missing_acc", "uncompleted_acc"):
+                self.view.reject()
+                return
+            # Если пользователь просто закрыл диалог выбора без выбора файла — остаётся прежний файл
+            if prev_path and prev_path.is_file():
+                self.settings_manager.save_setting("Last Calibration File Path", str(prev_path), parent=self.view)
+                self.settings_manager.calibration_file_path = prev_path
+            return
+
+        new_path = self.settings_manager.calibration_file_path
+        file_data = self.file_manager.read_json(new_path, self.view)
+        device_number = (
+            file_data.get("fileInfo", {}).get("device_number", "unknown").strip() if file_data else "unknown"
+        )
+        offsets, matrix, g_norm = self.session_manager.extract_base_acc_calibration(file_data)
+        self.model.set_base_acc_calibration(offsets, matrix, g_norm)
+        self.view.update_file_context(device_number=device_number, result_path=new_path)
+
+        is_ru = self.settings_manager.current_lang == "Russian"
+        self.view.display_message(
+            f"Файл сессии изменён на {new_path.name} (G_norm = {g_norm:.3f} мГ)."
+            if is_ru
+            else f"Session file changed to {new_path.name} (G_norm = {g_norm:.3f} mG)."
+        )
+
     def _on_gyro_region_changed(self, t_min: float, t_max: float, enabled: bool) -> None:
         if not self.view or not self.model:
             return
@@ -116,7 +152,7 @@ class CalibrationController(QObject):
             return
         bias_rps, count = self.model.set_gyro_bias_from_region(t_min, t_max)
         self.view.update_gyro_bias_info(bias_rps, count, True)
-
+# Part 3 of 3
     def _on_start_clicked(self) -> None:
         if not self.view:
             return
@@ -148,7 +184,7 @@ class CalibrationController(QObject):
         self.view.display_results(res)
         self.view.btn_save_result.setVisible(True)
         self.view.btn_back.setVisible(True)
-# Part 3 of 3
+
     def _on_back_clicked(self) -> None:
         if not self.view or not self.model:
             return
@@ -271,5 +307,3 @@ class CalibrationController(QObject):
         self.settings_manager = None
         self.file_manager = None
         self.session_manager = None
-
-

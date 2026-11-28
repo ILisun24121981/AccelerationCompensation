@@ -1,6 +1,5 @@
 from .calibration_panel import CalibrationPanel
 from .calibration_view import CalibrationView
-from .create_file_dialog import CreateFileDialog
 from .errors import ManagersErrors
 from .save_success_dialog import SaveSuccessDialog
 from .select_file_dialog import SelectFileDialog
@@ -10,7 +9,6 @@ from .start_dialog import StartDialog
 __all__ = [
     "CalibrationPanel",
     "CalibrationView",
-    "CreateFileDialog",
     "ManagersErrors",
     "SaveSuccessDialog",
     "SelectFileDialog",

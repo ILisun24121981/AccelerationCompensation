@@ -1,4 +1,3 @@
-# Part 1 of 2
 import logging
 from datetime import datetime
 from pathlib import Path
@@ -10,36 +9,11 @@ logger = logging.getLogger(__name__)
 
 
 class CalibrationSessionManager:
-    """Менеджер жизненного цикла JSON-файла сессии для секции acc -> installation_inaccuracy_compensation."""
+    """Менеджер жизненного цикла существующего JSON-файла сессии для секции acc -> installation_inaccuracy_compensation."""
 
     def __init__(self, settings_manager, file_manager):
         self.settings_manager = settings_manager
         self.file_manager = file_manager
-
-    def create_empty_session_file(
-        self, device_number: str, required_calibrations_number: int = 5, parent: Optional[QWidget] = None
-    ) -> Optional[Path]:
-        now_ts = datetime.now().strftime("%Y_%m_%d_%H_%M")
-        safe_dev = device_number.strip() or "unknown"
-        file_name = f"{safe_dev}_calibration_{now_ts}_Empty.json"
-        file_path = self.settings_manager.save_result_dir / file_name
-
-        payload = {
-            "fileInfo": {
-                "device_number": safe_dev,
-                "creation_TimeStamp": now_ts,
-                "change_TimeStamp": now_ts,
-                "required_Calibrations_Number": str(required_calibrations_number),
-                "state": "Uncompleted",
-            }
-        }
-
-        if not self.file_manager.safe_write_json(file_path, payload, parent=parent):
-            return None
-
-        self.settings_manager.save_setting("Last Calibration File Path", str(file_path), parent=parent)
-        self.settings_manager.calibration_file_path = file_path
-        return file_path
 
     def extract_base_acc_calibration(
         self, session_data: Dict[str, Any]
@@ -61,7 +35,7 @@ class CalibrationSessionManager:
                 return offsets, matrix, g_norm
 
         return np.zeros(3, dtype=float), np.eye(3, dtype=float), g_norm
-# Part 2 of 2
+
     def update_session_file(
         self, data: Dict[str, Any], parent: Optional[QWidget] = None
     ) -> Optional[Path]:
@@ -73,22 +47,12 @@ class CalibrationSessionManager:
         file_info = data.setdefault("fileInfo", {})
         file_info["change_TimeStamp"] = now_ts
 
-        has_payload = any(k != "fileInfo" for k in data.keys())
-        target_path = current_path
+        if not self.file_manager.safe_write_json(current_path, data, parent=parent):
+            raise IOError(f"Ошибка атомарной записи JSON на диск: {current_path}")
 
-        if has_payload and current_path.stem.endswith("_Empty"):
-            clean_stem = current_path.stem[: -len("_Empty")]
-            target_path = current_path.with_name(f"{clean_stem}{current_path.suffix}")
-
-        if not self.file_manager.safe_write_json(target_path, data, parent=parent):
-            raise IOError(f"Ошибка атомарной записи JSON на диск: {target_path}")
-
-        if target_path != current_path and current_path.is_file():
-            self.file_manager.remove_file(current_path, parent=parent)
-
-        self.settings_manager.save_setting("Last Calibration File Path", str(target_path), parent=parent)
-        self.settings_manager.calibration_file_path = target_path
-        return target_path
+        self.settings_manager.save_setting("Last Calibration File Path", str(current_path), parent=parent)
+        self.settings_manager.calibration_file_path = current_path
+        return current_path
 
     def save_final_radial_results(
         self, radial_results: Dict[str, Any], parent: Optional[QWidget] = None

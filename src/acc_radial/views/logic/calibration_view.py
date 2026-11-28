@@ -37,6 +37,7 @@ class CalibrationView(QDialog, Ui_CalibrationView):
     default_clicked = pyqtSignal()
     save_result_clicked = pyqtSignal()
     back_clicked = pyqtSignal()
+    change_file_clicked = pyqtSignal()
     export_clicked = pyqtSignal(str)
     gyro_region_changed = pyqtSignal(float, float, bool)
 
@@ -64,6 +65,7 @@ class CalibrationView(QDialog, Ui_CalibrationView):
                 "title": "Интерактивный модуль калибровки центробежного ускорения (AccRadial)",
                 "device_lbl": "Номер прибора:",
                 "file_lbl": "Файл калибровки:",
+                "btn_change_file": "Сменить файл калибровки",
                 "res_title": "\n📌 [РЕЗУЛЬТАТЫ РАСЧЕТА HUBER IRLS]:",
                 "spd_title": "1. Перетащите синюю рамку на участок ПОКОЯ гироскопа",
                 "mm_title": "Геометрия смещения (YZ) [мм]",
@@ -74,6 +76,7 @@ class CalibrationView(QDialog, Ui_CalibrationView):
                 "title": "Interactive Centrifugal & Misalignment Calibration Module (AccRadial)",
                 "device_lbl": "Device Number:",
                 "file_lbl": "Calibration File:",
+                "btn_change_file": "Change Calibration File",
                 "res_title": "\n📌 [HUBER IRLS CALIBRATION RESULTS]:",
                 "spd_title": "1. Drag the blue region onto the STATIC gyro interval",
                 "mm_title": "Displacement Geometry (YZ) [mm]",
@@ -91,6 +94,7 @@ class CalibrationView(QDialog, Ui_CalibrationView):
 # Part 2 of 3
     def _mount_widgets(self) -> None:
         self.lbl_file_link.linkActivated.connect(self._open_file_folder)
+        self.btn_change_file.clicked.connect(self.change_file_clicked.emit)
 
         self.panel = CalibrationPanel(parent=self.panel_container)
         self.panel.start_clicked.connect(self.start_clicked.emit)
@@ -228,6 +232,7 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         self._current_lang = lang
         self.lp = self.loc.get(lang, self.loc["English"])
         self.setWindowTitle(self.lp["title"])
+        self.btn_change_file.setText(self.lp["btn_change_file"])
         self.plot_speed.setTitle(self.lp["spd_title"])
         self.plot_mm.setTitle(self.lp["mm_title"])
         self.plot_parrot.setTitle(self.lp["par_title"])
@@ -287,6 +292,7 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         if self._right_edge_label:
             self._right_edge_label.setMovable(True)
         self.panel.chk_use_bias.setEnabled(True)
+        self.btn_change_file.setVisible(True)
 
     @staticmethod
     def _draw_vector_projection_plot(
@@ -313,7 +319,6 @@ class CalibrationView(QDialog, Ui_CalibrationView):
             pen=pg.mkPen("#888888", width=1.2, style=Qt.PenStyle.DashLine),
         )
 
-        # Перпендикуляр и точка проекции на ось Y (зелёный)
         plot_widget.plot((val_y, val_y), (val_z, 0.0), pen=pg.mkPen(color=color_y, width=1.8, style=Qt.PenStyle.DashLine))
         pt_y = plot_widget.plot(
             (val_y,),
@@ -325,7 +330,6 @@ class CalibrationView(QDialog, Ui_CalibrationView):
             pen=None,
         )
 
-        # Перпендикуляр и точка проекции на ось Z (синий)
         plot_widget.plot((val_y, 0.0), (val_z, val_z), pen=pg.mkPen(color=color_z, width=1.8, style=Qt.PenStyle.DashLine))
         pt_z = plot_widget.plot(
             (0.0,),
@@ -337,7 +341,6 @@ class CalibrationView(QDialog, Ui_CalibrationView):
             pen=None,
         )
 
-        # Вектор смещения
         plot_widget.plot((0.0, val_y), (0.0, val_z), pen=pg.mkPen(vec_color, width=2.5))
         plot_widget.plot((0.0,), (0.0,), symbol="+", symbolSize=14, symbolBrush="#ffffff", pen=None)
         plot_widget.plot(
@@ -350,7 +353,6 @@ class CalibrationView(QDialog, Ui_CalibrationView):
             pen=None,
         )
 
-        # Легенда в левом верхнем углу прямо рядом с осью Z / Kz
         if plot_widget.plotItem.legend is not None:
             plot_widget.plotItem.legend.scene().removeItem(plot_widget.plotItem.legend)
             plot_widget.plotItem.legend = None
@@ -369,6 +371,7 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         if self._right_edge_label:
             self._right_edge_label.setMovable(False)
         self.panel.chk_use_bias.setEnabled(False)
+        self.btn_change_file.setVisible(False)
 
         ry_mm, rz_mm, r_mm = res["ry_mm"], res["rz_mm"], res["radius_yz_mm"]
         unit_mm = " мм" if self._current_lang == "Russian" else " mm"
@@ -410,7 +413,7 @@ class CalibrationView(QDialog, Ui_CalibrationView):
 
         for sig_name in (
             "start_clicked", "save_clicked", "reset_clicked", "default_clicked",
-            "save_result_clicked", "back_clicked", "export_clicked", "gyro_region_changed"
+            "save_result_clicked", "back_clicked", "change_file_clicked", "export_clicked", "gyro_region_changed"
         ):
             try:
                 getattr(self, sig_name).disconnect()

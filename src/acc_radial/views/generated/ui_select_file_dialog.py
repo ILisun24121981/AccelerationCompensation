@@ -12,22 +12,28 @@ from PyQt6 import QtCore, QtGui, QtWidgets
 class Ui_SelectFileDialog(object):
     def setupUi(self, SelectFileDialog):
         SelectFileDialog.setObjectName("SelectFileDialog")
-        SelectFileDialog.resize(420, 140)
+        SelectFileDialog.resize(480, 180)
         SelectFileDialog.setModal(True)
         self.verticalLayout = QtWidgets.QVBoxLayout(SelectFileDialog)
+        self.verticalLayout.setContentsMargins(18, 16, 18, 16)
+        self.verticalLayout.setSpacing(14)
         self.verticalLayout.setObjectName("verticalLayout")
         self.lbl_msg = QtWidgets.QLabel(parent=SelectFileDialog)
         self.lbl_msg.setWordWrap(True)
+        self.lbl_msg.setStyleSheet("font-size: 13px;")
         self.lbl_msg.setObjectName("lbl_msg")
         self.verticalLayout.addWidget(self.lbl_msg)
         self.btn_layout = QtWidgets.QHBoxLayout()
         self.btn_layout.setObjectName("btn_layout")
+        spacerItem = QtWidgets.QSpacerItem(40, 20, QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Minimum)
+        self.btn_layout.addItem(spacerItem)
         self.btn_select = QtWidgets.QPushButton(parent=SelectFileDialog)
+        self.btn_select.setMinimumSize(QtCore.QSize(230, 34))
+        self.btn_select.setStyleSheet("QPushButton { background-color: #0e639c; color: white; font-weight: bold; font-size: 13px; border-radius: 5px; padding: 4px 14px; }")
         self.btn_select.setObjectName("btn_select")
         self.btn_layout.addWidget(self.btn_select)
-        self.btn_create = QtWidgets.QPushButton(parent=SelectFileDialog)
-        self.btn_create.setObjectName("btn_create")
-        self.btn_layout.addWidget(self.btn_create)
+        spacerItem1 = QtWidgets.QSpacerItem(40, 20, QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Minimum)
+        self.btn_layout.addItem(spacerItem1)
         self.verticalLayout.addLayout(self.btn_layout)
 
         self.retranslateUi(SelectFileDialog)
@@ -35,7 +41,6 @@ class Ui_SelectFileDialog(object):
 
     def retranslateUi(self, SelectFileDialog):
         _translate = QtCore.QCoreApplication.translate
-        SelectFileDialog.setWindowTitle(_translate("SelectFileDialog", "Calibration File Setup"))
-        self.lbl_msg.setText(_translate("SelectFileDialog", "<b>Calibration file not found or corrupted. What would you like to do?</b>"))
+        SelectFileDialog.setWindowTitle(_translate("SelectFileDialog", "Calibration Session Selection"))
+        self.lbl_msg.setText(_translate("SelectFileDialog", "Select existing session file"))
         self.btn_select.setText(_translate("SelectFileDialog", "Select Existing File"))
-        self.btn_create.setText(_translate("SelectFileDialog", "Create New File"))

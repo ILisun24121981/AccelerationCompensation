@@ -21,6 +21,8 @@ class Ui_CalibrationPanel(object):
 "QWidget#CalibrationPanel QRadioButton, QWidget#CalibrationPanel QCheckBox { color: #ffffff; font-size: 12px; padding: 4px; }\n"
 "QWidget#CalibrationPanel QRadioButton::indicator { width: 14px; height: 14px; border: 1px solid #ced4da; border-radius: 8px; background-color: #333333; }\n"
 "QWidget#CalibrationPanel QRadioButton::indicator:checked { background-color: #2da44e; border: 1px solid #2da44e; }\n"
+"QWidget#CalibrationPanel QCheckBox::indicator { width: 14px; height: 14px; border: 1px solid #ffffff; border-radius: 3px; background-color: #333333; }\n"
+"QWidget#CalibrationPanel QCheckBox::indicator:checked { background-color: #2da44e; border: 1px solid #ffffff; }\n"
 "QToolTip { background-color: #fff9db; color: #000000; border: 1px solid #ffec99; border-radius: 4px; padding: 5px; font-size: 12px; }")
         self.panel_layout = QtWidgets.QVBoxLayout(CalibrationPanel)
         self.panel_layout.setObjectName("panel_layout")

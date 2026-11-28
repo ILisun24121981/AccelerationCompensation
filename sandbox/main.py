@@ -1,8 +1,17 @@
+# Part 1 of 2
+import gc
+import os
 import re
 import sys
+import tracemalloc
 from pathlib import Path
 from typing import Dict, Any
 import pandas as pd
+
+try:
+    import psutil
+except ImportError:
+    psutil = None
 
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout,
@@ -16,6 +25,29 @@ if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
 from acc_radial import calibrate, open_settings_window
+
+
+def _get_rss_mb() -> float:
+    """Возвращает текущее потребление физической памяти (RSS) процесса в МБ."""
+    if psutil is not None:
+        return psutil.Process(os.getpid()).memory_info().rss / (1024.0 * 1024.0)
+    return 0.0
+
+
+def _collect_leaked_module_objects() -> list[str]:
+    """Ищет в сборщике мусора живые объекты из пакета acc_radial после закрытия окна."""
+    gc.collect()
+    gc.collect()
+    leaked = []
+    for obj in gc.get_objects():
+        try:
+            cls = type(obj)
+            mod = getattr(cls, "__module__", "")
+            if isinstance(mod, str) and mod.startswith("acc_radial"):
+                leaked.append(f"{mod}.{cls.__name__}")
+        except Exception:
+            continue
+    return leaked
 
 
 def normalize_col_name(col_name: str) -> str:
@@ -66,8 +98,7 @@ def parse_stand_csv(csv_path: Path) -> Dict[str, Any]:
         "rpm": sub_df[col_map["rpm"]].to_numpy(dtype=float),
         "source_file": str(csv_path),
     }
-
-
+# Part 2 of 2
 class HostSimulatorWindow(QMainWindow):
     """Имитатор главного хост-приложения для проверки встраиваемого модуля acc_radial."""
 
@@ -84,7 +115,7 @@ class HostSimulatorWindow(QMainWindow):
         self.lbl_info.setWordWrap(True)
         layout.addWidget(self.lbl_info)
 
-        btn_run = QPushButton("1. Выбрать CSV и запустить калибровку (acc.installation_inaccuracy_compensation)")
+        btn_run = QPushButton("1. Выбрать CSV и запустить калибровку (acc.Radial)")
         btn_run.setMinimumHeight(40)
         btn_run.setStyleSheet("background-color: #0e639c; color: white; font-weight: bold;")
         btn_run.clicked.connect(self._launch_calibration)
@@ -102,11 +133,38 @@ class HostSimulatorWindow(QMainWindow):
         if not csv_str:
             return
 
+        gc.collect()
+        rss_before = _get_rss_mb()
+        tracemalloc.start()
+
         try:
             raw_data_dict = parse_stand_csv(Path(csv_str))
             calibrate(raw_data_dict=raw_data_dict, parent_window=self)
+            del raw_data_dict
         except Exception as exc:
             QMessageBox.critical(self, "Ошибка чтения CSV", str(exc))
+        finally:
+            QApplication.processEvents()
+            current_py_bytes, peak_py_bytes = tracemalloc.get_traced_memory()
+            tracemalloc.stop()
+
+            leaked_objs = _collect_leaked_module_objects()
+            rss_after = _get_rss_mb()
+
+            print("\n" + "=" * 64)
+            print("🔍 [MEMORY AUDIT — AccRadial Session Closed]")
+            print(f"   Python Heap Current : {current_py_bytes / 1024:.2f} KB")
+            print(f"   Python Heap Peak    : {peak_py_bytes / (1024 * 1024):.2f} MB")
+            if psutil is not None:
+                print(f"   Process RSS Before  : {rss_before:.2f} MB")
+                print(f"   Process RSS After   : {rss_after:.2f} MB (Delta: {rss_after - rss_before:+.2f} MB)")
+            print(f"   Alive acc_radial obj: {len(leaked_objs)}")
+            if leaked_objs:
+                for name in sorted(set(leaked_objs)):
+                    print(f"      ⚠️ Leaked: {name} (x{leaked_objs.count(name)})")
+            else:
+                print("   ✅ Утечек объектов пакета acc_radial не обнаружено (0 живых ссылок).")
+            print("=" * 64 + "\n")
 
 
 if __name__ == "__main__":
