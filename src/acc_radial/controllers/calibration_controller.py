@@ -219,7 +219,7 @@ class CalibrationController(QObject):
         try:
             payload = {
                 "rmse": float(res["rmse"]),
-                "R_parrot": res["R_parrot_vec"].tolist(),
+                "K": res["K_vec"].tolist(),
                 "R_mm": res["R_mm_vec"].tolist(),
                 "misalignment_angle_x_deg": float(res["angle_deg"]),
                 "R_mm_2sigma": [2.0 * float(res["rx_se"]), 2.0 * float(res["ry_se"]), 2.0 * float(res["rz_se"])],

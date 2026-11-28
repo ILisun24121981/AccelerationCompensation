@@ -1,4 +1,3 @@
-# Part 1 of 2
 import logging
 from typing import Iterator, Tuple, Optional, Dict, Any
 import numpy as np
@@ -67,7 +66,7 @@ class CalibrationModel:
             self.gyro_bias_rps = 0.0
 
         return self.gyro_bias_rps, count
-# Part 2 of 2
+
     def run_calibration(self) -> Optional[Dict[str, Any]]:
         """Запускает робастный МНК-конвейер с учетом фазы и углового ускорения."""
         if not self.raw_data:
@@ -106,18 +105,18 @@ class CalibrationModel:
         accel_cal = self.last_results["accel_cal"]
         omega_sq = self.last_results["omega_sq"]
         d_omega_dt = self.last_results["d_omega_dt"]
-        r_par = self.last_results["R_parrot_vec"]
+        k_vec = self.last_results["K_vec"]
         tang = self.last_results["tangential_vec"]
 
-        rx, ry, rz = float(r_par.item(0)), float(r_par.item(1)), float(r_par.item(2))
+        kx, ky, kz = float(k_vec.item(0)), float(k_vec.item(1)), float(k_vec.item(2))
         tx, ty, tz = float(tang.item(0)), float(tang.item(1)), float(tang.item(2))
 
         for i in range(len(t_valid)):
             w2 = float(omega_sq[i])
             dw = float(d_omega_dt[i])
-            cx = float(accel_cal[i, 0]) - (rx * w2 + tx * dw)
-            cy = float(accel_cal[i, 1]) - (ry * w2 + ty * dw)
-            cz = float(accel_cal[i, 2]) - (rz * w2 + tz * dw)
+            cx = float(accel_cal[i, 0]) - (kx * w2 + tx * dw)
+            cy = float(accel_cal[i, 1]) - (ky * w2 + ty * dw)
+            cz = float(accel_cal[i, 2]) - (kz * w2 + tz * dw)
             yield float(t_valid[i]), cx, cy, cz, float(rpm_valid[i])
 
     def clear_ram(self) -> None:

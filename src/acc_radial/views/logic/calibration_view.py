@@ -67,7 +67,7 @@ class CalibrationView(QDialog, Ui_CalibrationView):
                 "res_title": "\n📌 [РЕЗУЛЬТАТЫ РАСЧЕТА HUBER IRLS]:",
                 "spd_title": "1. Перетащите синюю рамку на участок ПОКОЯ гироскопа",
                 "mm_title": "Геометрия смещения (YZ) [мм]",
-                "par_title": "Коэффициенты R_parrot [ед. / (рад/с)²]",
+                "par_title": "Коэффициенты K [ед. / (рад/с)²]",
                 "chk_title": "Проверка компенсации по оси X (до и после очистки)",
             },
             "English": {
@@ -77,7 +77,7 @@ class CalibrationView(QDialog, Ui_CalibrationView):
                 "res_title": "\n📌 [HUBER IRLS CALIBRATION RESULTS]:",
                 "spd_title": "1. Drag the blue region onto the STATIC gyro interval",
                 "mm_title": "Displacement Geometry (YZ) [mm]",
-                "par_title": "Coefficients R_parrot [unit / (rad/s)²]",
+                "par_title": "Coefficients K [unit / (rad/s)²]",
                 "chk_title": "X-Axis Compensation Check (Raw vs Clean)",
             },
         }
@@ -151,8 +151,8 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         self.plot_mm.showGrid(x=True, y=True, alpha=0.3)
 
         self.plot_parrot = pg.PlotWidget()
-        self.plot_parrot.setLabel('bottom', 'Ry_parrot')
-        self.plot_parrot.setLabel('left', 'Rz_parrot')
+        self.plot_parrot.setLabel('bottom', 'Ky')
+        self.plot_parrot.setLabel('left', 'Kz')
         self.plot_parrot.setAspectLocked(True)
         self.plot_parrot.showGrid(x=True, y=True, alpha=0.3)
 
@@ -302,7 +302,6 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         color_y = "#33ff33"
         color_z = "#3388ff"
 
-        # Координатные оси (Y=0 горизонтальная, X=0 вертикальная)
         plot_widget.addLine(y=0.0, pen=pg.mkPen(color=color_y, width=1.2))
         plot_widget.addLine(x=0.0, pen=pg.mkPen(color=color_z, width=1.2))
 
@@ -351,7 +350,7 @@ class CalibrationView(QDialog, Ui_CalibrationView):
             pen=None,
         )
 
-        # Легенда в левом верхнем углу прямо рядом с осью Z / Rz_parrot
+        # Легенда в левом верхнем углу прямо рядом с осью Z / Kz
         if plot_widget.plotItem.legend is not None:
             plot_widget.plotItem.legend.scene().removeItem(plot_widget.plotItem.legend)
             plot_widget.plotItem.legend = None
@@ -360,10 +359,8 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         legend.addItem(pt_y, f"Y = {val_y:.{decimals}f}{unit_suffix}")
         legend.addItem(pt_z, f"Z = {val_z:.{decimals}f}{unit_suffix}")
 
-        # Симметричное центрирование круга
         plot_widget.setXRange(-r_safe * 1.35, r_safe * 1.35, padding=0.05)
         plot_widget.setYRange(-r_safe * 1.35, r_safe * 1.35, padding=0.05)
-
 
     def display_calibration_plots(self, res: dict) -> None:
         self.region_static.setMovable(False)
@@ -386,12 +383,12 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         )
         self.plot_mm.setTitle(f"{self.lp['mm_title']} | R={r_mm:.2f}{unit_mm}, ∠X={res['angle_deg']:.2f}°")
 
-        ry_p, rz_p, r_p = res["ry_parrot"], res["rz_parrot"], res["radius_yz_parrot"]
+        ky, kz, r_k = res["ky"], res["kz"], res["radius_yz_k"]
         self._draw_vector_projection_plot(
             plot_widget=self.plot_parrot,
-            val_y=ry_p,
-            val_z=rz_p,
-            radius=r_p,
+            val_y=ky,
+            val_z=kz,
+            radius=r_k,
             vec_color="#ce9178",
             unit_suffix="",
             decimals=4,
@@ -400,9 +397,9 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         self.plot_x_check.clear()
         t_rel = res["t_rel"]
         ax_raw = res["accel_cal"][:, 0]
-        r_par_x = float(res["rx_parrot"])
+        kx = float(res["kx"])
         tang_x = float(res["tangential_vec"].item(0))
-        ax_clean = ax_raw - (r_par_x * res["omega_sq"] + tang_x * res["d_omega_dt"])
+        ax_clean = ax_raw - (kx * res["omega_sq"] + tang_x * res["d_omega_dt"])
         self.plot_x_check.plot(t_rel, ax_raw, pen=pg.mkPen('#f44747', width=1.2), name='Raw X')
         self.plot_x_check.plot(t_rel, ax_clean, pen=pg.mkPen('#4ec9b0', width=1.5), name='Clean X')
 

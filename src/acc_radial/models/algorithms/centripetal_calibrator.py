@@ -221,18 +221,18 @@ class CentripetalCalibrator:
         X_design = np.column_stack([rev_w2, rev_dw, np.ones_like(rev_w2)])
         W, SE = self._solve_huber_irls(X_design, rev_acc)
 
-        R_parrot_vec = W[0, :]
-        R_parrot_se = SE[0, :]
+        K_vec = W[0, :]
+        K_se = SE[0, :]
         tangential_vec = W[1, :]
         static_offset = W[2, :]
 
         scale_to_mm = (self.g_si / max(float(g_norm_mg), 1.0)) * 1000.0
-        R_mm_vec = R_parrot_vec * scale_to_mm
-        R_mm_se = R_parrot_se * scale_to_mm
+        R_mm_vec = K_vec * scale_to_mm
+        R_mm_se = K_se * scale_to_mm
 
         rx_mm, ry_mm, rz_mm = float(R_mm_vec.item(0)), float(R_mm_vec.item(1)), float(R_mm_vec.item(2))
         rx_se, ry_se, rz_se = float(R_mm_se.item(0)), float(R_mm_se.item(1)), float(R_mm_se.item(2))
-        rx_par, ry_par, rz_par = float(R_parrot_vec.item(0)), float(R_parrot_vec.item(1)), float(R_parrot_vec.item(2))
+        kx, ky, kz = float(K_vec.item(0)), float(K_vec.item(1)), float(K_vec.item(2))
 
         r_yz_mm = float(np.hypot(ry_mm, rz_mm))
         r_yz_se = float(np.hypot(ry_se, rz_se))
@@ -256,10 +256,10 @@ class CentripetalCalibrator:
             "rx_mm": rx_mm, "ry_mm": ry_mm, "rz_mm": rz_mm,
             "rx_se": rx_se, "ry_se": ry_se, "rz_se": rz_se,
             "radius_yz_mm": r_yz_mm, "radius_yz_se": r_yz_se,
-            "rx_parrot": rx_par, "ry_parrot": ry_par, "rz_parrot": rz_par,
-            "radius_yz_parrot": float(np.hypot(ry_par, rz_par)),
+            "kx": kx, "ky": ky, "kz": kz,
+            "radius_yz_k": float(np.hypot(ky, kz)),
             "angle_deg": angle_deg, "angle_se_deg": angle_se_deg,
-            "gyro_bias_rps": float(gyro_bias_rps), "R_parrot_vec": R_parrot_vec,
+            "gyro_bias_rps": float(gyro_bias_rps), "K_vec": K_vec,
             "R_mm_vec": R_mm_vec, "tangential_vec": tangential_vec,
             "static_offset": static_offset, "rmse": rmse,
             "g_norm_mg": float(g_norm_mg), "valid_mask": valid_mask,
