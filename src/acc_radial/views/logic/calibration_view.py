@@ -398,7 +398,7 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         t_rel = res["t_rel"]
         ax_raw = res["accel_cal"][:, 0]
         kx = float(res["kx"])
-        tang_x = float(res["tangential_vec"].item(0))
+        tang_x = float(res["K_tang_vec"].item(0))
         ax_clean = ax_raw - (kx * res["omega_sq"] + tang_x * res["d_omega_dt"])
         self.plot_x_check.plot(t_rel, ax_raw, pen=pg.mkPen('#f44747', width=1.2), name='Raw X')
         self.plot_x_check.plot(t_rel, ax_clean, pen=pg.mkPen('#4ec9b0', width=1.5), name='Clean X')

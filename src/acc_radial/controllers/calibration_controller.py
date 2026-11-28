@@ -213,25 +213,31 @@ class CalibrationController(QObject):
             )
 
     def _on_save_result_clicked(self) -> None:
+        is_ru = self.settings_manager.current_lang == "Russian"
         if not self.model or not self.model.last_results:
+            if self.view:
+                self.view.display_error(
+                    "[ОШИБКА ЗАПИСИ]: Нет рассчитанных результатов калибровки для сохранения."
+                    if is_ru
+                    else "[SAVE ERROR]: No calculated calibration results to save."
+                )
             return
+
         res = self.model.last_results
         try:
             payload = {
                 "rmse": float(res["rmse"]),
                 "K": res["K_vec"].tolist(),
+                "K_tang": res["K_tang_vec"].tolist(),
                 "R_mm": res["R_mm_vec"].tolist(),
                 "misalignment_angle_x_deg": float(res["angle_deg"]),
                 "R_mm_2sigma": [2.0 * float(res["rx_se"]), 2.0 * float(res["ry_se"]), 2.0 * float(res["rz_se"])],
                 "angle_x_deg_2sigma": 2.0 * float(res["angle_se_deg"]),
-                "tangential_coeff": res["tangential_vec"].tolist(),
-                "used_gyro_bias_rps": float(res["gyro_bias_rps"]),
+                "gyro_bias_rps_used": float(res["gyro_bias_rps"]),
                 "norm_value_used": float(res["g_norm_mg"]),
                 "applied_algorithm_settings": dict(self.model.algo_settings),
             }
             saved_path = self.session_manager.save_final_radial_results(payload, parent=self.view)
-            if saved_path is None:
-                return
 
             if self.view:
                 self.view.accept()
@@ -244,8 +250,13 @@ class CalibrationController(QObject):
                 parent=self._parent_window,
             )
         except Exception as e:
+            err_msg = (
+                f"[ОШИБКА ЗАПИСИ РЕЗУЛЬТАТОВ В JSON]: Не удалось сохранить секцию acc.installation_inaccuracy_compensation. Причина: {type(e).__name__}: {e}"
+                if is_ru
+                else f"[JSON SAVE ERROR]: Failed to save acc.installation_inaccuracy_compensation section. Reason: {type(e).__name__}: {e}"
+            )
             if self.view:
-                self.view.display_error(f"Ошибка сохранения: {e}")
+                self.view.display_error(err_msg)
 
     def shutdown_session(self) -> None:
         if self.view:
@@ -260,3 +271,5 @@ class CalibrationController(QObject):
         self.settings_manager = None
         self.file_manager = None
         self.session_manager = None
+
+

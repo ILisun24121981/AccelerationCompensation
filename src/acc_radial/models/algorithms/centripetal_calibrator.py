@@ -12,7 +12,8 @@ class CentripetalCalibrator:
     Включает:
       1. Кросс-корреляционное выравнивание задержки между CUrmp и акселерометром.
       2. Суб-дискретную интерполяцию границы оборота 2*pi (устраняет остаток гравитации g).
-      3. Робастный МНК (Huber IRLS) с учетом тангенциального ускорения d_omega/dt.
+      3. Робастный МНК (Huber IRLS) на данных без масштабной матрицы M_cal для получения
+         рабочих коэффициентов K и K_tang, и применение M_cal только при расчёте геометрии R_mm.
     """
 
     def __init__(self):
@@ -31,9 +32,9 @@ class CentripetalCalibrator:
         self.g_si = max(9.0, float(settings.get("g_si", 9.80665)))
 
     @staticmethod
-    def _align_speed_lag(accel_cal: np.ndarray, rps: np.ndarray, max_shift: int = 10) -> np.ndarray:
+    def _align_speed_lag(accel_shifted: np.ndarray, rps: np.ndarray, max_shift: int = 10) -> np.ndarray:
         """Находит и компенсирует задержку (в отсчетах) между датчиком скорости и акселерометром."""
-        a_yz = np.hypot(accel_cal[:, 1], accel_cal[:, 2])
+        a_yz = np.hypot(accel_shifted[:, 1], accel_shifted[:, 2])
         w2 = rps ** 2
         if len(w2) < 50 or np.std(w2) < 1e-6 or np.std(a_yz) < 1e-6:
             return rps
@@ -62,7 +63,7 @@ class CentripetalCalibrator:
 
     def _solve_huber_irls(self, X: np.ndarray, Y: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
         n_samples, n_features = X.shape
-        n_targets = int(Y.shape[1])
+        _, n_targets = Y.shape
         W = np.zeros((n_features, n_targets), dtype=float)
         SE = np.zeros((n_features, n_targets), dtype=float)
 
@@ -203,15 +204,16 @@ class CentripetalCalibrator:
         b_0 = np.zeros(3, dtype=float) if acc_offsets is None else np.asarray(acc_offsets, dtype=float)
         M_cal = np.eye(3, dtype=float) if acc_matrix is None else np.asarray(acc_matrix, dtype=float)
 
-        accel_cal = (data[:, :3] - b_0) @ M_cal.T
+        # Вычитаем ТОЛЬКО смещение нуля b_0 (без умножения на матрицу M_cal)
+        accel_shifted = data[:, :3] - b_0
         rps_unbiased = data[:, 3] - float(gyro_bias_rps)
-        rps_aligned = self._align_speed_lag(accel_cal, rps_unbiased)
+        rps_aligned = self._align_speed_lag(accel_shifted, rps_unbiased)
 
         t_sec = data[:, 4] / 1000.0
         t_start = float(t_sec.item(0))
 
         rev_w2, rev_dw, rev_acc, dt = self._integrate_exact_2pi_revolutions(
-            t_sec, accel_cal, rps_aligned, self.max_gap_ms / 1000.0
+            t_sec, accel_shifted, rps_aligned, self.max_gap_ms / 1000.0
         )
 
         if len(rev_w2) < 5:
@@ -223,12 +225,12 @@ class CentripetalCalibrator:
 
         K_vec = W[0, :]
         K_se = SE[0, :]
-        tangential_vec = W[1, :]
+        K_tang_vec = W[1, :]
         static_offset = W[2, :]
 
         scale_to_mm = (self.g_si / max(float(g_norm_mg), 1.0)) * 1000.0
-        R_mm_vec = K_vec * scale_to_mm
-        R_mm_se = K_se * scale_to_mm
+        R_mm_vec = (M_cal @ K_vec) * scale_to_mm
+        R_mm_se = (np.abs(M_cal) @ K_se) * scale_to_mm
 
         rx_mm, ry_mm, rz_mm = float(R_mm_vec.item(0)), float(R_mm_vec.item(1)), float(R_mm_vec.item(2))
         rx_se, ry_se, rz_se = float(R_mm_se.item(0)), float(R_mm_se.item(1)), float(R_mm_se.item(2))
@@ -260,9 +262,9 @@ class CentripetalCalibrator:
             "radius_yz_k": float(np.hypot(ky, kz)),
             "angle_deg": angle_deg, "angle_se_deg": angle_se_deg,
             "gyro_bias_rps": float(gyro_bias_rps), "K_vec": K_vec,
-            "R_mm_vec": R_mm_vec, "tangential_vec": tangential_vec,
+            "R_mm_vec": R_mm_vec, "K_tang_vec": K_tang_vec,
             "static_offset": static_offset, "rmse": rmse,
             "g_norm_mg": float(g_norm_mg), "valid_mask": valid_mask,
-            "t_rel": t_sec - t_start, "accel_cal": accel_cal,
+            "t_rel": t_sec - t_start, "accel_cal": accel_shifted,
             "omega_sq": omega_sq, "d_omega_dt": d_omega_dt,
         }

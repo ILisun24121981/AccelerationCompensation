@@ -84,7 +84,7 @@ class HostSimulatorWindow(QMainWindow):
         self.lbl_info.setWordWrap(True)
         layout.addWidget(self.lbl_info)
 
-        btn_run = QPushButton("1. Выбрать CSV и запустить калибровку (acc.Radial)")
+        btn_run = QPushButton("1. Выбрать CSV и запустить калибровку (acc.installation_inaccuracy_compensation)")
         btn_run.setMinimumHeight(40)
         btn_run.setStyleSheet("background-color: #0e639c; color: white; font-weight: bold;")
         btn_run.clicked.connect(self._launch_calibration)

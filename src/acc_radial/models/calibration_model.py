@@ -106,10 +106,10 @@ class CalibrationModel:
         omega_sq = self.last_results["omega_sq"]
         d_omega_dt = self.last_results["d_omega_dt"]
         k_vec = self.last_results["K_vec"]
-        tang = self.last_results["tangential_vec"]
+        k_tang = self.last_results["K_tang_vec"]
 
         kx, ky, kz = float(k_vec.item(0)), float(k_vec.item(1)), float(k_vec.item(2))
-        tx, ty, tz = float(tang.item(0)), float(tang.item(1)), float(tang.item(2))
+        tx, ty, tz = float(k_tang.item(0)), float(k_tang.item(1)), float(k_tang.item(2))
 
         for i in range(len(t_valid)):
             w2 = float(omega_sq[i])

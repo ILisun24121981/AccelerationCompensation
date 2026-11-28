@@ -1,5 +1,4 @@
 # Part 1 of 2
-import json
 import logging
 from datetime import datetime
 from pathlib import Path
@@ -11,7 +10,7 @@ logger = logging.getLogger(__name__)
 
 
 class CalibrationSessionManager:
-    """Менеджер жизненного цикла JSON-файла сессии для секции acc -> Radial."""
+    """Менеджер жизненного цикла JSON-файла сессии для секции acc -> installation_inaccuracy_compensation."""
 
     def __init__(self, settings_manager, file_manager):
         self.settings_manager = settings_manager
@@ -63,75 +62,12 @@ class CalibrationSessionManager:
 
         return np.zeros(3, dtype=float), np.eye(3, dtype=float), g_norm
 # Part 2 of 2
-    def prepare_override_session(
-        self, current_path: Path, data: Dict[str, Any], parent: Optional[QWidget] = None
-    ) -> bool:
-        file_info = data.get("fileInfo", {})
-        now_ts = datetime.now().strftime("%Y_%m_%d_%H_%M")
-        device_number = str(file_info.get("device_number", "unknown")).strip() or "unknown"
-        req_count = str(file_info.get("required_Calibrations_Number", "5"))
-
-        if file_info.get("state") == "Completed":
-            self.settings_manager.save_setting("Last Calibration File Path", "", parent=parent)
-            new_data = json.loads(json.dumps(data))
-            if isinstance(new_data.get("acc"), dict):
-                new_data["acc"].pop("Radial", None)
-                if not new_data["acc"]:
-                    new_data.pop("acc", None)
-
-            new_info = new_data.setdefault("fileInfo", {})
-            new_info["device_number"] = device_number
-            new_info["creation_TimeStamp"] = now_ts
-            new_info["change_TimeStamp"] = now_ts
-            new_info["required_Calibrations_Number"] = req_count
-            new_info["state"] = "Uncompleted"
-
-            has_other_sections = any(k != "fileInfo" for k in new_data.keys())
-            suffix_tag = "" if has_other_sections else "_Empty"
-            new_path = (
-                self.settings_manager.save_result_dir / f"{device_number}_calibration_{now_ts}{suffix_tag}.json"
-            )
-
-            if not self.file_manager.safe_write_json(new_path, new_data, parent=parent):
-                return False
-
-            self.settings_manager.save_setting("Last Calibration File Path", str(new_path), parent=parent)
-            self.settings_manager.calibration_file_path = new_path
-            return True
-
-        updated_data = dict(data)
-        if isinstance(updated_data.get("acc"), dict):
-            acc_copy = dict(updated_data["acc"])
-            acc_copy.pop("Radial", None)
-            if acc_copy:
-                updated_data["acc"] = acc_copy
-            else:
-                updated_data.pop("acc", None)
-
-        has_other_sections = any(k != "fileInfo" for k in updated_data.keys())
-        if has_other_sections:
-            updated_data["fileInfo"] = dict(file_info)
-            updated_data["fileInfo"]["change_TimeStamp"] = now_ts
-            updated_data["fileInfo"]["state"] = "Uncompleted"
-            return self.file_manager.safe_write_json(current_path, updated_data, parent=parent)
-
-        self.settings_manager.save_setting("Last Calibration File Path", "", parent=parent)
-        self.file_manager.remove_file(current_path, parent=parent)
-        return (
-            self.create_empty_session_file(
-                device_number=device_number,
-                required_calibrations_number=int(req_count),
-                parent=parent,
-            )
-            is not None
-        )
-
     def update_session_file(
         self, data: Dict[str, Any], parent: Optional[QWidget] = None
     ) -> Optional[Path]:
         current_path = self.settings_manager.calibration_file_path
         if not current_path:
-            return None
+            raise ValueError("Путь к файлу сессии пуст (Last Calibration File Path не задан).")
 
         now_ts = datetime.now().strftime("%Y_%m_%d_%H_%M")
         file_info = data.setdefault("fileInfo", {})
@@ -145,7 +81,7 @@ class CalibrationSessionManager:
             target_path = current_path.with_name(f"{clean_stem}{current_path.suffix}")
 
         if not self.file_manager.safe_write_json(target_path, data, parent=parent):
-            return None
+            raise IOError(f"Ошибка атомарной записи JSON на диск: {target_path}")
 
         if target_path != current_path and current_path.is_file():
             self.file_manager.remove_file(current_path, parent=parent)
@@ -156,35 +92,36 @@ class CalibrationSessionManager:
 
     def save_final_radial_results(
         self, radial_results: Dict[str, Any], parent: Optional[QWidget] = None
-    ) -> Optional[Path]:
-        """Записывает результаты в секцию acc -> Radial с ключом коэффициентов 'K'."""
+    ) -> Path:
+        """Записывает/перезаписывает только секцию acc -> installation_inaccuracy_compensation."""
         current_path = self.settings_manager.calibration_file_path
-        if not current_path or not current_path.is_file():
-            return None
+        if not current_path or str(current_path) == ".":
+            raise FileNotFoundError("Файл сессии не выбран в настройках (пустой путь).")
+        if not current_path.is_file():
+            raise FileNotFoundError(f"Файл сессии не найден на диске: {current_path}")
 
         data = self.file_manager.read_json(current_path, parent=parent)
-        if not data:
-            return None
+        if not data or not isinstance(data, dict):
+            raise ValueError(f"Не удалось прочитать структуру JSON из файла: {current_path.name}")
 
-        acc_section = data.setdefault("acc", {})
-        if not isinstance(acc_section, dict):
-            acc_section = {}
-            data["acc"] = acc_section
+        acc_section = data.get("acc")
+        if not isinstance(acc_section, dict) or not acc_section:
+            raise ValueError("В файле сессии отсутствует базовая секция 'acc'.")
 
-        acc_section["Radial"] = {
+        acc_section["installation_inaccuracy_compensation"] = {
             "state": "Completed",
             "timestamp": datetime.now().strftime("%Y_%m_%d_%H_%M"),
             "rmse": radial_results["rmse"],
             "Result": {
                 "K": radial_results["K"],
+                "K_tang": radial_results["K_tang"],
                 "R_mm": radial_results["R_mm"],
                 "misalignment_angle_x_deg": radial_results["misalignment_angle_x_deg"],
                 "uncertainty_2sigma": {
                     "R_mm_2sigma": radial_results["R_mm_2sigma"],
                     "angle_x_deg_2sigma": radial_results["angle_x_deg_2sigma"],
                 },
-                "tangential_coeff": radial_results["tangential_coeff"],
-                "used_gyro_bias_rps": radial_results["used_gyro_bias_rps"],
+                "gyro_bias_rps_used": radial_results["gyro_bias_rps_used"],
                 "norm_value_used": radial_results["norm_value_used"],
             },
             "applied_algorithm_settings": radial_results["applied_algorithm_settings"],
@@ -206,4 +143,7 @@ class CalibrationSessionManager:
         if completed_modules >= required_count:
             file_info["state"] = "Completed"
 
-        return self.update_session_file(data, parent=parent)
+        saved_path = self.update_session_file(data, parent=parent)
+        if saved_path is None:
+            raise IOError("Сбой при обновлении файла сессии.")
+        return saved_path

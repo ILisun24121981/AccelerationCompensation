@@ -1,4 +1,4 @@
-# Form implementation generated from reading ui file 'D:\My\Energy\Pycharm\REFACTORING\AccRadial\src\acc_radial\views\ui\calibration_override_dialog.ui'
+# Form implementation generated from reading ui file 'D:\My\Energy\Pycharm\REFACTORING\AccRadial\src\acc_radial\views\ui\start_dialog.ui'
 #
 # Created by: PyQt6 UI code generator 6.11.0
 #

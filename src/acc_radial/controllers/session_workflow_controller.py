@@ -1,15 +1,16 @@
+# Part 1 of 2
 from pathlib import Path
 from typing import Optional
 from PyQt6.QtWidgets import QWidget, QDialog, QFileDialog
 
 from acc_radial.views.logic.select_file_dialog import SelectFileDialog
 from acc_radial.views.logic.create_file_dialog import CreateFileDialog
-from acc_radial.views.logic.calibration_override_dialog import CalibrationOverrideDialog
+from acc_radial.views.logic.start_dialog import StartDialog
 from acc_radial.views.logic.save_success_dialog import SaveSuccessDialog
 
 
 class SessionWorkflowController:
-    """Контроллер диалогов выбора, создания и подтверждения перезаписи секции acc.Radial."""
+    """Контроллер диалогов выбора и верификации файла сессии для секции acc.installation_inaccuracy_compensation."""
 
     def __init__(self, settings_manager, file_manager, session_manager):
         self.settings_manager = settings_manager
@@ -63,10 +64,10 @@ class SessionWorkflowController:
                         parent=parent,
                     )
                     if created_path is not None:
-                        return True
+                        return self.process_file_and_override_check(is_new_file=False, parent=parent)
             else:
                 return False
-
+# Part 2 of 2
     def process_file_and_override_check(
         self, is_new_file: bool = False, parent: Optional[QWidget] = None
     ) -> bool:
@@ -74,30 +75,32 @@ class SessionWorkflowController:
         if not current_path or not current_path.is_file():
             return self.run_interactive_file_selection(parent=parent)
 
-        if is_new_file:
-            return True
-
         data = self.file_manager.read_json(current_path, parent=parent)
         if not data or "fileInfo" not in data:
             self.settings_manager.save_setting("Last Calibration File Path", "", parent=parent)
             self.settings_manager.calibration_file_path = Path("")
             return self.run_interactive_file_selection(parent=parent)
 
-        acc_section = data.get("acc")
-        radial_block = acc_section.get("Radial") if isinstance(acc_section, dict) else None
-        is_completed = isinstance(radial_block, dict) and radial_block.get("state") == "Completed"
-
         device_number = str(data.get("fileInfo", {}).get("device_number", "unknown")).strip() or "unknown"
-        warn_dlg = CalibrationOverrideDialog(
+        acc_section = data.get("acc")
+
+        if not isinstance(acc_section, dict) or not acc_section:
+            mode = "missing_acc"
+        else:
+            comp_block = acc_section.get("installation_inaccuracy_compensation")
+            is_completed = isinstance(comp_block, dict) and comp_block.get("state") == "Completed"
+            mode = "overwrite" if is_completed else "ready"
+
+        start_dlg = StartDialog(
             device_number=device_number,
             result_path=current_path,
             lang=self.settings_manager.current_lang,
-            is_completed=is_completed,
+            mode=mode,
             parent=parent,
         )
-        res = warn_dlg.exec()
+        res = start_dlg.exec()
 
-        if warn_dlg.is_closed_by_x:
+        if start_dlg.is_closed_by_x:
             return False
 
         if res != QDialog.DialogCode.Accepted:
@@ -105,10 +108,10 @@ class SessionWorkflowController:
             self.settings_manager.calibration_file_path = Path("")
             return self.run_interactive_file_selection(parent=parent)
 
-        if not is_completed:
-            return True
+        if mode == "missing_acc":
+            return False
 
-        return self.session_manager.prepare_override_session(current_path, data, parent=parent)
+        return True
 
     def show_save_success(self, filename: str, parent: Optional[QWidget] = None) -> None:
         dlg = SaveSuccessDialog(
