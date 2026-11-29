@@ -14,6 +14,31 @@ from acc_radial.views.logic.calibration_panel import CalibrationPanel
 from acc_radial.views.templates import render_calibration_results_log
 
 
+class BoundedViewBox(pg.ViewBox):
+    """ViewBox, который жестко останавливает отдаление колёсиком мыши без сдвига центра."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._max_zoom_span: tuple[float, float] | None = None
+
+    def set_max_zoom_span(self, max_w: float | None, max_h: float | None) -> None:
+        if max_w is None or max_h is None:
+            self._max_zoom_span = None
+        else:
+            self._max_zoom_span = (float(max_w), float(max_h))
+
+    def wheelEvent(self, ev, axis=None) -> None:
+        if ev.delta() < 0 and self._max_zoom_span is not None:
+            (x0, x1), (y0, y1) = self.viewRange()
+            cur_w = abs(x1 - x0)
+            cur_h = abs(y1 - y0)
+            max_w, max_h = self._max_zoom_span
+            if cur_w >= max_w * 0.98 and cur_h >= max_h * 0.98:
+                ev.accept()
+                return
+        super().wheelEvent(ev, axis=axis)
+
+
 class DraggableEdgeLabel(pg.InfLineLabel):
     """Маркер-флажок, который двигается по вертикали вдоль линии и тащит границу в пределах допустимого диапазона."""
 
@@ -32,8 +57,7 @@ class DraggableEdgeLabel(pg.InfLineLabel):
             if ev.isFinish():
                 self.line.sigPositionChangeFinished.emit(self.line)
         super().mouseDragEvent(ev)
-
-
+# Part 2 of 5
 class CalibrationView(QDialog, Ui_CalibrationView):
     """Пассивное графическое окно калибровки центробежного ускорения (наследует от Ui_CalibrationView)."""
 
@@ -68,7 +92,7 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         self._is_calibrated_view = False
         self._left_edge_label = None
         self._right_edge_label = None
-# Part 2 of 5
+
         self.loc = {
             "Russian": {
                 "title": "Интерактивный модуль калибровки центробежного ускорения (AccRadial)",
@@ -102,7 +126,7 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         pg.setConfigOptions(antialias=True)
 
         self._mount_widgets()
-
+# Part 3 of 5
     def _mount_widgets(self) -> None:
         self.info_bar.setFixedHeight(44)
         self.lbl_file_link.linkActivated.connect(self._open_file_folder)
@@ -119,7 +143,16 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         self.panel.gyro_bias_toggled.connect(self._emit_region_update)
         self.panel_vbox.addWidget(self.panel)
 
-        self.plot_speed = pg.PlotWidget()
+        self.plots_splitter = QSplitter(Qt.Orientation.Vertical)
+        self.plots_splitter.setHandleWidth(6)
+        self.plots_splitter.setChildrenCollapsible(False)
+        self.plots_splitter.setStyleSheet(
+            "QSplitter::handle { background-color: #3c3c3c; border-radius: 2px; }"
+            "QSplitter::handle:hover { background-color: #3498db; }"
+        )
+        self.plots_vbox.addWidget(self.plots_splitter)
+
+        self.plot_speed = pg.PlotWidget(viewBox=BoundedViewBox())
         self.plot_speed.getViewBox().setDefaultPadding(0.0)
         self.plot_speed.setLabel('bottom', 'Время / Time', units='с')
         self.plot_speed.setLabel('left', 'Скорость / Speed', units='об/с')
@@ -158,20 +191,20 @@ class CalibrationView(QDialog, Ui_CalibrationView):
 
         self.region_static.sigRegionChanged.connect(self._emit_region_update)
         self.plot_speed.addItem(self.region_static)
-        self.plots_vbox.addWidget(self.plot_speed, 1)
-# Part 3 of 5
+        self.plots_splitter.addWidget(self.plot_speed)
+
         self.yz_splitter = QSplitter(Qt.Orientation.Horizontal)
         self.yz_splitter.setHandleWidth(4)
         self.yz_splitter.setChildrenCollapsible(True)
         self.yz_splitter.setStyleSheet("QSplitter::handle { background-color: #3c3c3c; }")
 
-        self.plot_yz_raw = pg.PlotWidget()
+        self.plot_yz_raw = pg.PlotWidget(viewBox=BoundedViewBox())
         self.plot_yz_raw.setLabel('bottom', 'Ay_raw')
         self.plot_yz_raw.setLabel('left', 'Az_raw')
         self.plot_yz_raw.setAspectLocked(True)
         self.plot_yz_raw.showGrid(x=True, y=True, alpha=0.3)
 
-        self.plot_yz_clean = pg.PlotWidget()
+        self.plot_yz_clean = pg.PlotWidget(viewBox=BoundedViewBox())
         self.plot_yz_clean.setLabel('bottom', 'Ay_clean')
         self.plot_yz_clean.setLabel('left', 'Az_clean')
         self.plot_yz_clean.setAspectLocked(True)
@@ -180,14 +213,19 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         self.yz_splitter.addWidget(self.plot_yz_raw)
         self.yz_splitter.addWidget(self.plot_yz_clean)
         self.yz_splitter.setSizes(list((1000, 0)))
-        self.plots_vbox.addWidget(self.yz_splitter, 1)
+        self.plots_splitter.addWidget(self.yz_splitter)
 
-        self.plot_x_check = pg.PlotWidget()
+        self.plot_x_check = pg.PlotWidget(viewBox=BoundedViewBox())
         self.plot_x_check.setLabel('bottom', 'Время / Time', units='с')
         self.plot_x_check.setLabel('left', 'Ax')
         self.plot_x_check.showGrid(x=True, y=True, alpha=0.3)
         self.plot_x_check.addLegend()
-        self.plots_vbox.addWidget(self.plot_x_check, 1)
+        self.plots_splitter.addWidget(self.plot_x_check)
+
+        self.plots_splitter.setStretchFactor(0, 1)
+        self.plots_splitter.setStretchFactor(1, 1)
+        self.plots_splitter.setStretchFactor(2, 1)
+        self.plots_splitter.setSizes(list((240, 240, 240)))
 
         left_axis_width = 62
         self.plot_speed.getAxis('left').setWidth(left_axis_width)
@@ -195,7 +233,7 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         self.plot_yz_clean.getAxis('left').setWidth(55)
         self.plot_x_check.getAxis('left').setWidth(left_axis_width)
         self.plot_x_check.setXLink(self.plot_speed)
-
+# Part 4 of 5
     @property
     def btn_start(self):
         return self.panel.btn_start
@@ -242,7 +280,7 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         self.lbl_file_link.setText(
             f"<a href='#' style='color: #3498db; text-decoration: underline; font-weight: bold;'>{self._result_path.name}</a>"
         )
-# Part 4 of 5
+
     def _open_file_folder(self) -> None:
         if self._result_path and self._result_path.parent.exists():
             folder = self._result_path.parent
@@ -303,7 +341,6 @@ class CalibrationView(QDialog, Ui_CalibrationView):
     def _draw_axes_lines(plot_widget: pg.PlotWidget) -> None:
         plot_widget.addLine(y=0.0, pen=pg.mkPen(color="#33ff33", width=1.0))
         plot_widget.addLine(x=0.0, pen=pg.mkPen(color="#3388ff", width=1.0))
-
 # Part 5 of 5
     @staticmethod
     def _apply_1d_zoom_limits(plot_widget: pg.PlotWidget, x_arr: np.ndarray, y_arrays: list[np.ndarray]) -> None:
@@ -311,29 +348,16 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         if vb is None or len(x_arr) == 0:
             return
 
-        vb.setLimits(xMin=None, xMax=None, yMin=None, yMax=None, maxXRange=None, maxYRange=None)
-
         x_min, x_max = float(np.min(x_arr)), float(np.max(x_arr))
         y_min = min(float(np.min(arr)) for arr in y_arrays if len(arr) > 0)
         y_max = max(float(np.max(arr)) for arr in y_arrays if len(arr) > 0)
 
-        cx = 0.5 * (x_min + x_max)
-        cy = 0.5 * (y_min + y_max)
         base_w = max(x_max - x_min, 1e-3) * 1.05
         base_h = max(y_max - y_min, 1e-3) * 1.08
-
         zoom_5_steps = 1.125 ** 5
-        max_w = base_w * zoom_5_steps
-        max_h = base_h * zoom_5_steps
 
-        vb.setLimits(
-            xMin=cx - 0.5 * max_w,
-            xMax=cx + 0.5 * max_w,
-            yMin=cy - 0.5 * max_h,
-            yMax=cy + 0.5 * max_h,
-            maxXRange=max_w,
-            maxYRange=max_h,
-        )
+        if isinstance(vb, BoundedViewBox):
+            vb.set_max_zoom_span(base_w * zoom_5_steps, base_h * zoom_5_steps)
         plot_widget.autoRange()
 
     @staticmethod
@@ -342,29 +366,13 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         if vb is None or len(y_arr) == 0:
             return
 
-        vb.setLimits(xMin=None, xMax=None, yMin=None, yMax=None, maxXRange=None, maxYRange=None)
-
         y_min, y_max = float(np.min(y_arr)), float(np.max(y_arr))
         z_min, z_max = float(np.min(z_arr)), float(np.max(z_arr))
-        cx = 0.5 * (y_min + y_max)
-        cy = 0.5 * (z_min + z_max)
-
-        span_y = max(y_max - y_min, 1.0)
-        span_z = max(z_max - z_min, 1.0)
-        base_span = max(span_y, span_z) * 1.08
-
+        base_span = max(max(y_max - y_min, 1.0), max(z_max - z_min, 1.0)) * 1.08
         zoom_5_steps = 1.125 ** 5
-        max_w = base_span * 4.0 * zoom_5_steps
-        max_h = base_span * zoom_5_steps
 
-        vb.setLimits(
-            xMin=cx - 0.5 * max_w,
-            xMax=cx + 0.5 * max_w,
-            yMin=cy - 0.5 * max_h,
-            yMax=cy + 0.5 * max_h,
-            maxXRange=max_w,
-            maxYRange=max_h,
-        )
+        if isinstance(vb, BoundedViewBox):
+            vb.set_max_zoom_span(base_span * zoom_5_steps, base_span * zoom_5_steps)
         plot_widget.autoRange()
 
     def _plot_yz_cloud(
@@ -495,9 +503,10 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         self.plot_yz_raw = None
         self.plot_yz_clean = None
         self.plot_x_check = None
+        self.plots_splitter = None
+        self.yz_splitter = None
         self.deleteLater()
 
     def closeEvent(self, event) -> None:
         self.cleanup_resources()
         super().closeEvent(event)
-
