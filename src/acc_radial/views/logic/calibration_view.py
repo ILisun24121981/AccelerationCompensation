@@ -216,6 +216,7 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         self.plots_splitter.addWidget(self.yz_splitter)
 
         self.plot_x_check = pg.PlotWidget(viewBox=BoundedViewBox())
+        self.plot_x_check.getViewBox().setDefaultPadding(0.0)
         self.plot_x_check.setLabel('bottom', 'Время / Time', units='с')
         self.plot_x_check.setLabel('left', 'Ax')
         self.plot_x_check.showGrid(x=True, y=True, alpha=0.3)
