@@ -1,4 +1,4 @@
-# Part 1 of 4
+# Part 1 of 5
 import os
 import sys
 import subprocess
@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Optional
 import numpy as np
 from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtWidgets import QDialog, QHBoxLayout
+from PyQt6.QtWidgets import QDialog, QSplitter
 import pyqtgraph as pg
 
 from acc_radial.views.generated.ui_calibration_view import Ui_CalibrationView
@@ -34,7 +34,6 @@ class DraggableEdgeLabel(pg.InfLineLabel):
         super().mouseDragEvent(ev)
 
 
-
 class CalibrationView(QDialog, Ui_CalibrationView):
     """Пассивное графическое окно калибровки центробежного ускорения (наследует от Ui_CalibrationView)."""
 
@@ -58,15 +57,18 @@ class CalibrationView(QDialog, Ui_CalibrationView):
             margins = self.log_output.contentsMargins()
             six_lines_h = line_h * 6 + margins.top() + margins.bottom() + 12
             total_h = max(self.height(), 800)
-            self.main_splitter.setSizes([total_h - six_lines_h, six_lines_h])
+            self.main_splitter.setStretchFactor(0, 4)
+            self.main_splitter.setStretchFactor(1, 1)
+            self.main_splitter.setSizes(list((total_h - six_lines_h, six_lines_h)))
 
         self._result_path: Optional[Path] = None
         self._device_number_cache = "-"
         self._current_lang = "Russian"
         self._is_cleaned_up = False
+        self._is_calibrated_view = False
         self._left_edge_label = None
         self._right_edge_label = None
-
+# Part 2 of 5
         self.loc = {
             "Russian": {
                 "title": "Интерактивный модуль калибровки центробежного ускорения (AccRadial)",
@@ -77,7 +79,8 @@ class CalibrationView(QDialog, Ui_CalibrationView):
                 "spd_title": "1. Перетащите синюю рамку на участок ПОКОЯ гироскопа",
                 "yz_raw_title": "Плоскость YZ ДО калибровки (сырые показания Ay, Az)",
                 "yz_clean_title": "Плоскость YZ ПОСЛЕ компенсации K (сырые данные без матрицы)",
-                "x_title": "Показания оси X (до и после компенсации K)",
+                "x_raw_title": "Показания оси X ДО калибровки",
+                "x_clean_title": "Показания оси X (до и после компенсации K)",
             },
             "English": {
                 "title": "Interactive Centrifugal & Misalignment Calibration Module (AccRadial)",
@@ -88,7 +91,8 @@ class CalibrationView(QDialog, Ui_CalibrationView):
                 "spd_title": "1. Drag the blue region onto the STATIC gyro interval",
                 "yz_raw_title": "YZ Plane BEFORE Calibration (Raw Ay, Az)",
                 "yz_clean_title": "YZ Plane AFTER K Compensation (Raw without matrix)",
-                "x_title": "X-Axis Readings (Raw vs Compensated)",
+                "x_raw_title": "X-Axis Readings BEFORE Calibration",
+                "x_clean_title": "X-Axis Readings (Raw vs Compensated)",
             },
         }
         self.lp = self.loc["Russian"]
@@ -98,8 +102,9 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         pg.setConfigOptions(antialias=True)
 
         self._mount_widgets()
-# Part 2 of 4
+
     def _mount_widgets(self) -> None:
+        self.info_bar.setFixedHeight(44)
         self.lbl_file_link.linkActivated.connect(self._open_file_folder)
         self.btn_change_file.clicked.connect(self.change_file_clicked.emit)
 
@@ -115,6 +120,7 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         self.panel_vbox.addWidget(self.panel)
 
         self.plot_speed = pg.PlotWidget()
+        self.plot_speed.getViewBox().setDefaultPadding(0.0)
         self.plot_speed.setLabel('bottom', 'Время / Time', units='с')
         self.plot_speed.setLabel('left', 'Скорость / Speed', units='об/с')
         self.plot_speed.showGrid(x=True, y=True, alpha=0.3)
@@ -153,8 +159,12 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         self.region_static.sigRegionChanged.connect(self._emit_region_update)
         self.plot_speed.addItem(self.region_static)
         self.plots_vbox.addWidget(self.plot_speed, 1)
+# Part 3 of 5
+        self.yz_splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.yz_splitter.setHandleWidth(4)
+        self.yz_splitter.setChildrenCollapsible(True)
+        self.yz_splitter.setStyleSheet("QSplitter::handle { background-color: #3c3c3c; }")
 
-        mid_row = QHBoxLayout()
         self.plot_yz_raw = pg.PlotWidget()
         self.plot_yz_raw.setLabel('bottom', 'Ay_raw')
         self.plot_yz_raw.setLabel('left', 'Az_raw')
@@ -166,11 +176,11 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         self.plot_yz_clean.setLabel('left', 'Az_clean')
         self.plot_yz_clean.setAspectLocked(True)
         self.plot_yz_clean.showGrid(x=True, y=True, alpha=0.3)
-        self.plot_yz_clean.setVisible(False)
 
-        mid_row.addWidget(self.plot_yz_raw, 1)
-        mid_row.addWidget(self.plot_yz_clean, 1)
-        self.plots_vbox.addLayout(mid_row, 1)
+        self.yz_splitter.addWidget(self.plot_yz_raw)
+        self.yz_splitter.addWidget(self.plot_yz_clean)
+        self.yz_splitter.setSizes(list((1000, 0)))
+        self.plots_vbox.addWidget(self.yz_splitter, 1)
 
         self.plot_x_check = pg.PlotWidget()
         self.plot_x_check.setLabel('bottom', 'Время / Time', units='с')
@@ -178,7 +188,14 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         self.plot_x_check.showGrid(x=True, y=True, alpha=0.3)
         self.plot_x_check.addLegend()
         self.plots_vbox.addWidget(self.plot_x_check, 1)
-# Part 3 of 4
+
+        left_axis_width = 62
+        self.plot_speed.getAxis('left').setWidth(left_axis_width)
+        self.plot_yz_raw.getAxis('left').setWidth(left_axis_width)
+        self.plot_yz_clean.getAxis('left').setWidth(55)
+        self.plot_x_check.getAxis('left').setWidth(left_axis_width)
+        self.plot_x_check.setXLink(self.plot_speed)
+
     @property
     def btn_start(self):
         return self.panel.btn_start
@@ -225,7 +242,7 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         self.lbl_file_link.setText(
             f"<a href='#' style='color: #3498db; text-decoration: underline; font-weight: bold;'>{self._result_path.name}</a>"
         )
-
+# Part 4 of 5
     def _open_file_folder(self) -> None:
         if self._result_path and self._result_path.parent.exists():
             folder = self._result_path.parent
@@ -244,7 +261,9 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         self.plot_speed.setTitle(self.lp["spd_title"])
         self.plot_yz_raw.setTitle(self.lp["yz_raw_title"])
         self.plot_yz_clean.setTitle(self.lp["yz_clean_title"])
-        self.plot_x_check.setTitle(self.lp["x_title"])
+        self.plot_x_check.setTitle(
+            self.lp["x_clean_title"] if self._is_calibrated_view else self.lp["x_raw_title"]
+        )
         self.panel.setup_language(lang)
         if self._result_path:
             self.update_file_context(self._device_number_cache, self._result_path)
@@ -279,16 +298,15 @@ class CalibrationView(QDialog, Ui_CalibrationView):
     def display_results(self, results: dict) -> None:
         for line in render_calibration_results_log(results, self.lp["res_title"]):
             self.log_output.append(line)
-# Part 4 of 4
-# Part 4 of 4
+
     @staticmethod
     def _draw_axes_lines(plot_widget: pg.PlotWidget) -> None:
         plot_widget.addLine(y=0.0, pen=pg.mkPen(color="#33ff33", width=1.0))
         plot_widget.addLine(x=0.0, pen=pg.mkPen(color="#3388ff", width=1.0))
 
+# Part 5 of 5
     @staticmethod
     def _apply_1d_zoom_limits(plot_widget: pg.PlotWidget, x_arr: np.ndarray, y_arrays: list[np.ndarray]) -> None:
-        """Вычисляет лимиты отдаления (~5 шагов колеса мыши) для временных графиков (скорость и ось X)."""
         vb = plot_widget.getViewBox()
         if vb is None or len(x_arr) == 0:
             return
@@ -319,11 +337,12 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         plot_widget.autoRange()
 
     @staticmethod
-    def _compute_and_apply_limits(plot_widget: pg.PlotWidget, y_arr: np.ndarray, z_arr: np.ndarray, is_wide: bool) -> None:
-        """Сразу вычисляет лимиты отдаления (~5 шагов колеса мыши) по данным и отображает весь график YZ."""
+    def _compute_and_apply_limits(plot_widget: pg.PlotWidget, y_arr: np.ndarray, z_arr: np.ndarray) -> None:
         vb = plot_widget.getViewBox()
         if vb is None or len(y_arr) == 0:
             return
+
+        vb.setLimits(xMin=None, xMax=None, yMin=None, yMax=None, maxXRange=None, maxYRange=None)
 
         y_min, y_max = float(np.min(y_arr)), float(np.max(y_arr))
         z_min, z_max = float(np.min(z_arr)), float(np.max(z_arr))
@@ -334,10 +353,8 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         span_z = max(z_max - z_min, 1.0)
         base_span = max(span_y, span_z) * 1.08
 
-        aspect_w = 3.8 if is_wide else 2.0
         zoom_5_steps = 1.125 ** 5
-
-        max_w = base_span * aspect_w * zoom_5_steps
+        max_w = base_span * 4.0 * zoom_5_steps
         max_h = base_span * zoom_5_steps
 
         vb.setLimits(
@@ -351,11 +368,8 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         plot_widget.autoRange()
 
     def _plot_yz_cloud(
-        self, plot_widget: pg.PlotWidget, y_arr: np.ndarray, z_arr: np.ndarray, hex_color: str, rgba_brush: tuple, is_wide: bool
+        self, plot_widget: pg.PlotWidget, y_arr: np.ndarray, z_arr: np.ndarray, hex_color: str, rgba_brush: tuple
     ) -> None:
-        vb = plot_widget.getViewBox()
-        if vb is not None:
-            vb.setLimits(xMin=None, xMax=None, yMin=None, yMax=None, maxXRange=None, maxYRange=None)
         plot_widget.clear()
         self._draw_axes_lines(plot_widget)
         if len(y_arr) > 0:
@@ -368,40 +382,38 @@ class CalibrationView(QDialog, Ui_CalibrationView):
                 symbolBrush=rgba_brush,
                 symbolPen=None,
             )
-            self._compute_and_apply_limits(plot_widget, y_arr, z_arr, is_wide=is_wide)
+            self._compute_and_apply_limits(plot_widget, y_arr, z_arr)
 
     def display_raw_initial_plots(
         self, t_rel: np.ndarray, rps: np.ndarray, ax_raw: np.ndarray, ay_raw: np.ndarray, az_raw: np.ndarray
     ) -> None:
+        self._is_calibrated_view = False
         self.plot_speed.clear()
         self.plot_speed.addItem(self.region_static)
         if len(t_rel) > 0:
             self.plot_speed.plot(t_rel, rps, pen=pg.mkPen('#569cd6', width=1.5))
             t_first = float(t_rel.item(0))
             t_last = float(t_rel.item(-1))
+            self.region_static.blockSignals(True)
             self.region_static.setBounds((t_first, t_last))
             self.region_static.setRegion((t_first, min(t_first + 6.0, t_first + (t_last - t_first) * 0.45)))
+            self.region_static.blockSignals(False)
             self._apply_1d_zoom_limits(self.plot_speed, t_rel, [rps])
 
         self.plot_yz_clean.clear()
-        self.plot_yz_clean.setVisible(False)
-        self._plot_yz_cloud(self.plot_yz_raw, ay_raw, az_raw, '#f44747', (244, 71, 71, 140), is_wide=True)
+        self.yz_splitter.setSizes(list((1000, 0)))
+        self._plot_yz_cloud(self.plot_yz_raw, ay_raw, az_raw, '#f44747', (244, 71, 71, 140))
 
         self.plot_x_check.clear()
+        self.plot_x_check.setTitle(self.lp["x_raw_title"])
         if len(t_rel) > 0:
             self.plot_x_check.plot(t_rel, ax_raw, pen=pg.mkPen('#f44747', width=1.2), name='Raw X')
             self._apply_1d_zoom_limits(self.plot_x_check, t_rel, [ax_raw])
 
     def clear_calibration_plots(self, ax_raw: np.ndarray, ay_raw: np.ndarray, az_raw: np.ndarray, t_rel: np.ndarray) -> None:
+        self._is_calibrated_view = False
         self.plot_yz_clean.clear()
-        self.plot_yz_clean.setVisible(False)
-        self._plot_yz_cloud(self.plot_yz_raw, ay_raw, az_raw, '#f44747', (244, 71, 71, 140), is_wide=True)
-
-        self.plot_x_check.clear()
-        if len(t_rel) > 0:
-            self.plot_x_check.plot(t_rel, ax_raw, pen=pg.mkPen('#f44747', width=1.2), name='Raw X')
-            self._apply_1d_zoom_limits(self.plot_x_check, t_rel, [ax_raw])
-
+        self.yz_splitter.setSizes(list((1000, 0)))
         self.region_static.setMovable(True)
         if self._left_edge_label:
             self._left_edge_label.setMovable(True)
@@ -410,15 +422,16 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         self.panel.chk_use_bias.setEnabled(True)
         self.btn_change_file.setVisible(True)
 
-    def display_calibration_plots(self, res: dict, raw_valid: dict) -> None:
-        self.region_static.setMovable(False)
-        if self._left_edge_label:
-            self._left_edge_label.setMovable(False)
-        if self._right_edge_label:
-            self._right_edge_label.setMovable(False)
-        self.panel.chk_use_bias.setEnabled(False)
-        self.btn_change_file.setVisible(False)
+        self._plot_yz_cloud(self.plot_yz_raw, ay_raw, az_raw, '#f44747', (244, 71, 71, 140))
 
+        self.plot_x_check.clear()
+        self.plot_x_check.setTitle(self.lp["x_raw_title"])
+        if len(t_rel) > 0:
+            self.plot_x_check.plot(t_rel, ax_raw, pen=pg.mkPen('#f44747', width=1.2), name='Raw X')
+            self._apply_1d_zoom_limits(self.plot_x_check, t_rel, [ax_raw])
+
+    def display_calibration_plots(self, res: dict, raw_valid: dict) -> None:
+        self._is_calibrated_view = True
         t_rel = res["t_rel"]
         omega_sq = res["omega_sq"]
         d_omega_dt = res["d_omega_dt"]
@@ -433,13 +446,22 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         ay_clean = ay_raw - (ky * omega_sq + ty * d_omega_dt)
         az_clean = az_raw - (kz * omega_sq + tz * d_omega_dt)
 
-        self.plot_yz_clean.setVisible(True)
-        self.plots_vbox.activate()
+        self.region_static.setMovable(False)
+        if self._left_edge_label:
+            self._left_edge_label.setMovable(False)
+        if self._right_edge_label:
+            self._right_edge_label.setMovable(False)
+        self.panel.chk_use_bias.setEnabled(False)
+        self.btn_change_file.setVisible(False)
 
-        self._plot_yz_cloud(self.plot_yz_raw, ay_raw, az_raw, '#f44747', (244, 71, 71, 140), is_wide=False)
-        self._plot_yz_cloud(self.plot_yz_clean, ay_clean, az_clean, '#4ec9b0', (78, 201, 176, 150), is_wide=False)
+        total_w = max(self.yz_splitter.width(), 1000)
+        self.yz_splitter.setSizes(list((total_w // 2, total_w // 2)))
+
+        self._plot_yz_cloud(self.plot_yz_raw, ay_raw, az_raw, '#f44747', (244, 71, 71, 140))
+        self._plot_yz_cloud(self.plot_yz_clean, ay_clean, az_clean, '#4ec9b0', (78, 201, 176, 150))
 
         self.plot_x_check.clear()
+        self.plot_x_check.setTitle(self.lp["x_clean_title"])
         self.plot_x_check.plot(t_rel, ax_raw, pen=pg.mkPen('#f44747', width=1.2), name='Raw X')
         self.plot_x_check.plot(t_rel, ax_clean, pen=pg.mkPen('#4ec9b0', width=1.5), name='Clean X')
         self._apply_1d_zoom_limits(self.plot_x_check, t_rel, [ax_raw, ax_clean])

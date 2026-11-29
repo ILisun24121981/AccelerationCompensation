@@ -4,7 +4,7 @@ from typing import Dict, Any, Optional
 import numpy as np
 
 from PyQt6.QtCore import QObject, Qt
-from PyQt6.QtWidgets import QApplication, QWidget, QFileDialog
+from PyQt6.QtWidgets import QWidget, QFileDialog
 
 from acc_radial.models.calibration_model import CalibrationModel
 from acc_radial.models.managers.settings_manager import SettingsManager
@@ -96,10 +96,6 @@ class CalibrationController(QObject):
 
         t_rel = (t_ms - float(t_ms.item(0))) / 1000.0 if len(t_ms) > 0 else np.array([])
         rps = rpm / 60.0
-        view.display_raw_initial_plots(t_rel=t_rel, rps=rps, ax_raw=ax_raw, ay_raw=ay_raw, az_raw=az_raw)
-
-        t_min, t_max = view.get_gyro_region()
-        self._on_gyro_region_changed(t_min, t_max, True)
 
         view.display_message(
             f"Базовая калибровка acc подхвачена (G_norm = {g_norm:.3f} мГ)."
@@ -111,6 +107,11 @@ class CalibrationController(QObject):
             if is_ru
             else "Select static gyro interval on the speed plot and click 'Start Calibration'."
         )
+
+        view.display_raw_initial_plots(t_rel=t_rel, rps=rps, ax_raw=ax_raw, ay_raw=ay_raw, az_raw=az_raw)
+
+        t_min, t_max = view.get_gyro_region()
+        self._on_gyro_region_changed(t_min, t_max, True)
 
     def _on_change_file_clicked(self) -> None:
         if not self.view or not self.model:
@@ -169,11 +170,8 @@ class CalibrationController(QObject):
         if current_mode == "manual":
             self.model.algo_settings.update(self.view.get_custom_parameters())
 
-        self.view.btn_start.setEnabled(False)
         is_ru = self.settings_manager.current_lang == "Russian"
-        self.view.display_message("Запуск робастного МНК..." if is_ru else "Running robust Huber IRLS...")
-        QApplication.processEvents()
-
+        self.view.btn_start.setEnabled(False)
         res = self.model.run_calibration()
         self.view.btn_start.setEnabled(True)
 
@@ -187,10 +185,12 @@ class CalibrationController(QObject):
             "ay": np.asarray(self.model.raw_data["ay"], dtype=float)[valid_mask],
             "az": np.asarray(self.model.raw_data["az"], dtype=float)[valid_mask],
         }
-        self.view.display_calibration_plots(res, raw_valid)
+
+        self.view.display_message("Запуск робастного МНК..." if is_ru else "Running robust Huber IRLS...")
         self.view.display_results(res)
         self.view.btn_save_result.setVisible(True)
         self.view.btn_back.setVisible(True)
+        self.view.display_calibration_plots(res, raw_valid)
 
     def _on_back_clicked(self) -> None:
         if not self.view or not self.model:
@@ -321,3 +321,4 @@ class CalibrationController(QObject):
         self.settings_manager = None
         self.file_manager = None
         self.session_manager = None
+
