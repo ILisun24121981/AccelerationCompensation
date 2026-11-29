@@ -1,4 +1,4 @@
-# Part 1 of 5
+# src/acc_radial/views/logic/calibration_view.py — Часть 1 из 5
 import os
 import sys
 import subprocess
@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Optional
 import numpy as np
 from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtWidgets import QDialog, QSplitter
+from PyQt6.QtWidgets import QDialog, QSplitter, QApplication
 import pyqtgraph as pg
 
 from acc_radial.views.generated.ui_calibration_view import Ui_CalibrationView
@@ -57,7 +57,7 @@ class DraggableEdgeLabel(pg.InfLineLabel):
             if ev.isFinish():
                 self.line.sigPositionChangeFinished.emit(self.line)
         super().mouseDragEvent(ev)
-# Part 2 of 5
+# src/acc_radial/views/logic/calibration_view.py — Часть 2 из 5
 class CalibrationView(QDialog, Ui_CalibrationView):
     """Пассивное графическое окно калибровки центробежного ускорения (наследует от Ui_CalibrationView)."""
 
@@ -126,7 +126,7 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         pg.setConfigOptions(antialias=True)
 
         self._mount_widgets()
-# Part 3 of 5
+# src/acc_radial/views/logic/calibration_view.py — Часть 3 из 5
     def _mount_widgets(self) -> None:
         self.info_bar.setFixedHeight(44)
         self.lbl_file_link.linkActivated.connect(self._open_file_folder)
@@ -234,7 +234,7 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         self.plot_yz_clean.getAxis('left').setWidth(55)
         self.plot_x_check.getAxis('left').setWidth(left_axis_width)
         self.plot_x_check.setXLink(self.plot_speed)
-# Part 4 of 5
+# src/acc_radial/views/logic/calibration_view.py — Часть 4 из 5
     @property
     def btn_start(self):
         return self.panel.btn_start
@@ -330,19 +330,22 @@ class CalibrationView(QDialog, Ui_CalibrationView):
 
     def display_message(self, text: str) -> None:
         self.log_output.append(f"ℹ️ {text}")
+        QApplication.processEvents()
 
     def display_error(self, text: str) -> None:
         self.log_output.append(f'<span style="color:#ff4d4d; font-weight:bold;">⚠️ {text}</span>')
+        QApplication.processEvents()
 
     def display_results(self, results: dict) -> None:
         for line in render_calibration_results_log(results, self.lp["res_title"]):
             self.log_output.append(line)
+        QApplication.processEvents()
 
     @staticmethod
     def _draw_axes_lines(plot_widget: pg.PlotWidget) -> None:
         plot_widget.addLine(y=0.0, pen=pg.mkPen(color="#33ff33", width=1.0))
         plot_widget.addLine(x=0.0, pen=pg.mkPen(color="#3388ff", width=1.0))
-# Part 5 of 5
+# src/acc_radial/views/logic/calibration_view.py — Часть 5 из 5
     @staticmethod
     def _apply_1d_zoom_limits(plot_widget: pg.PlotWidget, x_arr: np.ndarray, y_arrays: list[np.ndarray]) -> None:
         vb = plot_widget.getViewBox()

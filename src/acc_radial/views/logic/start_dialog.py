@@ -119,7 +119,16 @@ class StartDialog(QDialog):
 
         btn_row = QHBoxLayout()
         self.btn_ok = QPushButton(ok_text)
-        self.btn_ok.setStyleSheet("background-color: #D32F2F; color: white; font-weight: bold; height: 30px;")
+        if mode == "overwrite":
+            self.btn_ok.setStyleSheet(
+                "QPushButton { background-color: #D32F2F; color: white; font-weight: bold; border-radius: 6px; height: 32px; }"
+                "QPushButton:hover { background-color: #B71C1C; }"
+            )
+        else:
+            self.btn_ok.setStyleSheet(
+                "QPushButton { background-color: #198754; color: white; font-weight: bold; border-radius: 6px; height: 32px; }"
+                "QPushButton:hover { background-color: #157347; }"
+            )
         self.btn_cancel = QPushButton(lp["btn_cancel"])
         self.btn_cancel.setStyleSheet("font-weight: bold; height: 30px;")
 

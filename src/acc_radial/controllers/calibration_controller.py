@@ -1,4 +1,4 @@
-# Part 1 of 3
+# src/acc_radial/controllers/calibration_controller.py — Часть 1 из 4
 from pathlib import Path
 from typing import Dict, Any, Optional
 import numpy as np
@@ -34,6 +34,48 @@ class CalibrationController(QObject):
 
         self.view: Optional[CalibrationView] = None
 
+    @staticmethod
+    def _format_matrix_lines(mat: np.ndarray) -> str:
+        """Форматирует матрицу 3x3 для читаемого вывода в лог."""
+        rows = []
+        for row in mat:
+            rows.append("    [" + ", ".join(f"{val:10.6f}" for val in row) + "]")
+        return "\n".join(rows)
+
+    def _log_session_calibration_details(
+        self, file_path: Path, offsets: np.ndarray, matrix: np.ndarray, g_norm: float, is_changed: bool = False
+    ) -> None:
+        """Выводит в лог информацию о привязанном файле сессии, матрице и смещениях базовой калибровки."""
+        if not self.view:
+            return
+        is_ru = self.settings_manager.current_lang == "Russian"
+        off_str = "[" + ", ".join(f"{val:.4f}" for val in offsets) + "]"
+
+        if is_ru:
+            header = (
+                f"Файл сессии изменён ({file_path.name}). Коэффициенты базовой калибровки загружены (G_norm = {g_norm:.3f} мГ)."
+                if is_changed
+                else f"Файл сессии привязан ({file_path.name}). Коэффициенты базовой калибровки загружены (G_norm = {g_norm:.3f} мГ)."
+            )
+            msg = (
+                f"{header}\n"
+                f"  • Матрица калибровки (calibration_matrix):\n{self._format_matrix_lines(matrix)}\n"
+                f"  • Вектор смещений (calibration_offset): {off_str}"
+            )
+        else:
+            header = (
+                f"Session file changed ({file_path.name}). Baseline calibration coefficients loaded (G_norm = {g_norm:.3f} mG)."
+                if is_changed
+                else f"Session file linked ({file_path.name}). Baseline calibration coefficients loaded (G_norm = {g_norm:.3f} mG)."
+            )
+            msg = (
+                f"{header}\n"
+                f"  • Calibration matrix (calibration_matrix):\n{self._format_matrix_lines(matrix)}\n"
+                f"  • Offset vector (calibration_offset): {off_str}"
+            )
+
+        self.view.display_message(msg)
+# src/acc_radial/controllers/calibration_controller.py — Часть 2 из 4
     def _ensure_view(self) -> CalibrationView:
         if self.view is None:
             self.view = CalibrationView(parent=self._parent_window)
@@ -65,12 +107,13 @@ class CalibrationController(QObject):
                 is_new_file=False, parent=self._parent_window
             )
         return self.workflow_controller.run_interactive_file_selection(parent=self._parent_window)
-# Part 2 of 3
+
     def start_application(self, raw_data_dict: Dict[str, Any]) -> None:
         view = self._ensure_view()
         self.model.load_data(raw_data_dict)
 
-        file_data = self.file_manager.read_json(self.settings_manager.calibration_file_path, view)
+        session_path = self.settings_manager.calibration_file_path
+        file_data = self.file_manager.read_json(session_path, view)
         device_number = (
             file_data.get("fileInfo", {}).get("device_number", "unknown").strip() if file_data else "unknown"
         )
@@ -85,7 +128,7 @@ class CalibrationController(QObject):
         view.set_calibration_mode_ui(self.model.algo_settings.get("calibration_type", "auto"))
         view.generate_parameter_fields(self.model.algo_settings)
         view.update_file_context(
-            device_number=device_number, result_path=self.settings_manager.calibration_file_path
+            device_number=device_number, result_path=session_path
         )
 
         t_ms = np.asarray(raw_data_dict["time_ms"], dtype=float)
@@ -94,13 +137,12 @@ class CalibrationController(QObject):
         ay_raw = np.asarray(raw_data_dict["ay"], dtype=float)
         az_raw = np.asarray(raw_data_dict["az"], dtype=float)
 
-        t_rel = (t_ms - float(t_ms.item(0))) / 1000.0 if len(t_ms) > 0 else np.array([])
-        rps = rpm / 60.0
-
+        total_points = len(t_ms)
         view.display_message(
-            f"Базовая калибровка acc подхвачена (G_norm = {g_norm:.3f} мГ)."
-            if is_ru
-            else f"Base acc calibration loaded (G_norm = {g_norm:.3f} mG)."
+            f"Загружено {total_points} точек" if is_ru else f"Loaded {total_points} points"
+        )
+        self._log_session_calibration_details(
+            file_path=session_path, offsets=offsets, matrix=matrix, g_norm=g_norm, is_changed=False
         )
         view.display_message(
             "Выделите участок покоя на графике скорости и нажмите «Старт калибровки»."
@@ -108,11 +150,14 @@ class CalibrationController(QObject):
             else "Select static gyro interval on the speed plot and click 'Start Calibration'."
         )
 
+        t_rel = (t_ms - float(t_ms.item(0))) / 1000.0 if len(t_ms) > 0 else np.array([])
+        rps = rpm / 60.0
+
         view.display_raw_initial_plots(t_rel=t_rel, rps=rps, ax_raw=ax_raw, ay_raw=ay_raw, az_raw=az_raw)
 
         t_min, t_max = view.get_gyro_region()
         self._on_gyro_region_changed(t_min, t_max, True)
-
+# src/acc_radial/controllers/calibration_controller.py — Часть 3 из 4
     def _on_change_file_clicked(self) -> None:
         if not self.view or not self.model:
             return
@@ -138,11 +183,8 @@ class CalibrationController(QObject):
         self.model.set_base_acc_calibration(offsets, matrix, g_norm)
         self.view.update_file_context(device_number=device_number, result_path=new_path)
 
-        is_ru = self.settings_manager.current_lang == "Russian"
-        self.view.display_message(
-            f"Файл сессии изменён на {new_path.name} (G_norm = {g_norm:.3f} мГ)."
-            if is_ru
-            else f"Session file changed to {new_path.name} (G_norm = {g_norm:.3f} mG)."
+        self._log_session_calibration_details(
+            file_path=new_path, offsets=offsets, matrix=matrix, g_norm=g_norm, is_changed=True
         )
 
     def _on_gyro_region_changed(self, t_min: float, t_max: float, enabled: bool) -> None:
@@ -154,7 +196,7 @@ class CalibrationController(QObject):
             return
         bias_rps, count = self.model.set_gyro_bias_from_region(t_min, t_max)
         self.view.update_gyro_bias_info(bias_rps, count, True)
-# Part 3 of 3
+
     def _on_start_clicked(self) -> None:
         if not self.view:
             return
@@ -171,6 +213,23 @@ class CalibrationController(QObject):
             self.model.algo_settings.update(self.view.get_custom_parameters())
 
         is_ru = self.settings_manager.current_lang == "Russian"
+        t_min, t_max = self.view.get_gyro_region()
+        if self.view.panel.chk_use_bias.isChecked():
+            self.view.display_message(
+                f"Ноль гироскопа зафиксирован: bias = {self.model.gyro_bias_rps:.6f} об/с "
+                f"(интервал [{t_min:.2f} : {t_max:.2f}] с)"
+                if is_ru
+                else f"Gyro zero fixed: bias = {self.model.gyro_bias_rps:.6f} rps "
+                f"(interval [{t_min:.2f} : {t_max:.2f}] s)"
+            )
+        else:
+            self.view.display_message(
+                "Компенсация нуля гироскопа отключена (bias = 0.000000 об/с)."
+                if is_ru
+                else "Gyro zero bias compensation disabled (bias = 0.000000 rps)."
+            )
+
+        self.view.display_message("Запуск робастного МНК..." if is_ru else "Running robust Huber IRLS...")
         self.view.btn_start.setEnabled(False)
         res = self.model.run_calibration()
         self.view.btn_start.setEnabled(True)
@@ -186,12 +245,12 @@ class CalibrationController(QObject):
             "az": np.asarray(self.model.raw_data["az"], dtype=float)[valid_mask],
         }
 
-        self.view.display_message("Запуск робастного МНК..." if is_ru else "Running robust Huber IRLS...")
         self.view.display_results(res)
         self.view.btn_save_result.setVisible(True)
         self.view.btn_back.setVisible(True)
         self.view.display_calibration_plots(res, raw_valid)
 
+# src/acc_radial/controllers/calibration_controller.py — Часть 4 из 4
     def _on_back_clicked(self) -> None:
         if not self.view or not self.model:
             return
@@ -207,10 +266,11 @@ class CalibrationController(QObject):
         self.view.btn_save_result.setVisible(False)
         self.view.btn_back.setVisible(False)
         is_ru = self.settings_manager.current_lang == "Russian"
+        total_points = len(t_ms)
         self.view.display_message(
-            "Возврат к выбору интервала покоя и параметров."
+            f"Возврат к выбору интервала покоя и параметров. Загружено {total_points} точек."
             if is_ru
-            else "Returned to static interval and parameter selection."
+            else f"Returned to static interval and parameter selection. Loaded {total_points} points."
         )
 
     def _on_save_clicked(self) -> None:
@@ -321,4 +381,3 @@ class CalibrationController(QObject):
         self.settings_manager = None
         self.file_manager = None
         self.session_manager = None
-

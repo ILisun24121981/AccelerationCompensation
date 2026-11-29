@@ -18,7 +18,7 @@ class SelectFileDialog(QDialog, Ui_SelectFileDialog):
                     "выбрать существующий файл сессии калибровки прибора, в котором уже "
                     "выполнена базовая калибровка акселерометра (<b>acc.calibration</b>)."
                 ),
-                "btn_select": "Выбрать существующий файл",
+                "btn_select": "Выбрать файл",
             },
             "English": {
                 "title": "Calibration Session Selection",
@@ -27,7 +27,7 @@ class SelectFileDialog(QDialog, Ui_SelectFileDialog):
                     "existing device calibration session file that already contains a completed "
                     "base accelerometer calibration (<b>acc.calibration</b>)."
                 ),
-                "btn_select": "Select Existing File",
+                "btn_select": "Select File",
             },
         }
         lp = self.loc.get(lang, self.loc["English"])
