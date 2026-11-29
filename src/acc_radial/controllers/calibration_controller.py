@@ -90,9 +90,13 @@ class CalibrationController(QObject):
 
         t_ms = np.asarray(raw_data_dict["time_ms"], dtype=float)
         rpm = np.asarray(raw_data_dict["rpm"], dtype=float)
+        ax_raw = np.asarray(raw_data_dict["ax"], dtype=float)
+        ay_raw = np.asarray(raw_data_dict["ay"], dtype=float)
+        az_raw = np.asarray(raw_data_dict["az"], dtype=float)
+
         t_rel = (t_ms - float(t_ms.item(0))) / 1000.0 if len(t_ms) > 0 else np.array([])
         rps = rpm / 60.0
-        view.display_speed_profile(t_rel=t_rel, rps=rps)
+        view.display_raw_initial_plots(t_rel=t_rel, rps=rps, ax_raw=ax_raw, ay_raw=ay_raw, az_raw=az_raw)
 
         t_min, t_max = view.get_gyro_region()
         self._on_gyro_region_changed(t_min, t_max, True)
@@ -116,12 +120,9 @@ class CalibrationController(QObject):
 
         changed = self.workflow_controller.run_interactive_file_selection(parent=self.view)
         if not changed:
-            # Если пользователь выбрал файл без завершённой калибровки acc и нажал ОК/крестик —
-            # действуем так же, как при старте: завершаем работу окна калибровки
             if self.workflow_controller.last_abort_reason in ("missing_acc", "uncompleted_acc"):
                 self.view.reject()
                 return
-            # Если пользователь просто закрыл диалог выбора без выбора файла — остаётся прежний файл
             if prev_path and prev_path.is_file():
                 self.settings_manager.save_setting("Last Calibration File Path", str(prev_path), parent=self.view)
                 self.settings_manager.calibration_file_path = prev_path
@@ -180,7 +181,13 @@ class CalibrationController(QObject):
             self.view.display_error("[ОШИБКА]: Не удалось выполнить расчет." if is_ru else "[ERROR]: Calculation failed.")
             return
 
-        self.view.display_calibration_plots(res)
+        valid_mask = res["valid_mask"]
+        raw_valid = {
+            "ax": np.asarray(self.model.raw_data["ax"], dtype=float)[valid_mask],
+            "ay": np.asarray(self.model.raw_data["ay"], dtype=float)[valid_mask],
+            "az": np.asarray(self.model.raw_data["az"], dtype=float)[valid_mask],
+        }
+        self.view.display_calibration_plots(res, raw_valid)
         self.view.display_results(res)
         self.view.btn_save_result.setVisible(True)
         self.view.btn_back.setVisible(True)
@@ -189,7 +196,14 @@ class CalibrationController(QObject):
         if not self.view or not self.model:
             return
         self.model.reset_calibration_stage()
-        self.view.clear_calibration_plots()
+        t_ms = np.asarray(self.model.raw_data["time_ms"], dtype=float)
+        t_rel = (t_ms - float(t_ms.item(0))) / 1000.0 if len(t_ms) > 0 else np.array([])
+        self.view.clear_calibration_plots(
+            ax_raw=np.asarray(self.model.raw_data["ax"], dtype=float),
+            ay_raw=np.asarray(self.model.raw_data["ay"], dtype=float),
+            az_raw=np.asarray(self.model.raw_data["az"], dtype=float),
+            t_rel=t_rel,
+        )
         self.view.btn_save_result.setVisible(False)
         self.view.btn_back.setVisible(False)
         is_ru = self.settings_manager.current_lang == "Russian"
