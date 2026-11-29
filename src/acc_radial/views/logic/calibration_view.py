@@ -15,17 +15,24 @@ from acc_radial.views.templates import render_calibration_results_log
 
 
 class DraggableEdgeLabel(pg.InfLineLabel):
-    """Маркер-флажок, который двигается по вертикали вдоль линии и тащит границу по горизонтали."""
+    """Маркер-флажок, который двигается по вертикали вдоль линии и тащит границу в пределах допустимого диапазона."""
 
     def mouseDragEvent(self, ev) -> None:
         if self.line.movable and ev.button() == Qt.MouseButton.LeftButton:
             vb = self.getViewBox()
             if vb is not None:
                 view_pos = vb.mapSceneToView(ev.scenePos())
-                self.line.setValue(view_pos.x())
+                x_val = float(view_pos.x())
+                b_min, b_max = self.line.maxRange
+                if b_min is not None:
+                    x_val = max(x_val, float(b_min))
+                if b_max is not None:
+                    x_val = min(x_val, float(b_max))
+                self.line.setValue(x_val)
             if ev.isFinish():
                 self.line.sigPositionChangeFinished.emit(self.line)
         super().mouseDragEvent(ev)
+
 
 
 class CalibrationView(QDialog, Ui_CalibrationView):
@@ -273,14 +280,47 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         for line in render_calibration_results_log(results, self.lp["res_title"]):
             self.log_output.append(line)
 # Part 4 of 4
+# Part 4 of 4
     @staticmethod
     def _draw_axes_lines(plot_widget: pg.PlotWidget) -> None:
         plot_widget.addLine(y=0.0, pen=pg.mkPen(color="#33ff33", width=1.0))
         plot_widget.addLine(x=0.0, pen=pg.mkPen(color="#3388ff", width=1.0))
 
     @staticmethod
+    def _apply_1d_zoom_limits(plot_widget: pg.PlotWidget, x_arr: np.ndarray, y_arrays: list[np.ndarray]) -> None:
+        """Вычисляет лимиты отдаления (~5 шагов колеса мыши) для временных графиков (скорость и ось X)."""
+        vb = plot_widget.getViewBox()
+        if vb is None or len(x_arr) == 0:
+            return
+
+        vb.setLimits(xMin=None, xMax=None, yMin=None, yMax=None, maxXRange=None, maxYRange=None)
+
+        x_min, x_max = float(np.min(x_arr)), float(np.max(x_arr))
+        y_min = min(float(np.min(arr)) for arr in y_arrays if len(arr) > 0)
+        y_max = max(float(np.max(arr)) for arr in y_arrays if len(arr) > 0)
+
+        cx = 0.5 * (x_min + x_max)
+        cy = 0.5 * (y_min + y_max)
+        base_w = max(x_max - x_min, 1e-3) * 1.05
+        base_h = max(y_max - y_min, 1e-3) * 1.08
+
+        zoom_5_steps = 1.125 ** 5
+        max_w = base_w * zoom_5_steps
+        max_h = base_h * zoom_5_steps
+
+        vb.setLimits(
+            xMin=cx - 0.5 * max_w,
+            xMax=cx + 0.5 * max_w,
+            yMin=cy - 0.5 * max_h,
+            yMax=cy + 0.5 * max_h,
+            maxXRange=max_w,
+            maxYRange=max_h,
+        )
+        plot_widget.autoRange()
+
+    @staticmethod
     def _compute_and_apply_limits(plot_widget: pg.PlotWidget, y_arr: np.ndarray, z_arr: np.ndarray, is_wide: bool) -> None:
-        """Сразу вычисляет лимиты отдаления (~5 шагов колеса мыши) по данным и отображает весь график."""
+        """Сразу вычисляет лимиты отдаления (~5 шагов колеса мыши) по данным и отображает весь график YZ."""
         vb = plot_widget.getViewBox()
         if vb is None or len(y_arr) == 0:
             return
@@ -294,7 +334,6 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         span_z = max(z_max - z_min, 1.0)
         base_span = max(span_y, span_z) * 1.08
 
-        # Учитываем реальную ширину полотна (до калибровки график широкий ~3.8:1, после ~1.8:1)
         aspect_w = 3.8 if is_wide else 2.0
         zoom_5_steps = 1.125 ** 5
 
@@ -338,8 +377,11 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         self.plot_speed.addItem(self.region_static)
         if len(t_rel) > 0:
             self.plot_speed.plot(t_rel, rps, pen=pg.mkPen('#569cd6', width=1.5))
-            t_max = float(t_rel.item(-1))
-            self.region_static.setRegion((0.0, min(6.0, t_max * 0.45)))
+            t_first = float(t_rel.item(0))
+            t_last = float(t_rel.item(-1))
+            self.region_static.setBounds((t_first, t_last))
+            self.region_static.setRegion((t_first, min(t_first + 6.0, t_first + (t_last - t_first) * 0.45)))
+            self._apply_1d_zoom_limits(self.plot_speed, t_rel, [rps])
 
         self.plot_yz_clean.clear()
         self.plot_yz_clean.setVisible(False)
@@ -348,6 +390,7 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         self.plot_x_check.clear()
         if len(t_rel) > 0:
             self.plot_x_check.plot(t_rel, ax_raw, pen=pg.mkPen('#f44747', width=1.2), name='Raw X')
+            self._apply_1d_zoom_limits(self.plot_x_check, t_rel, [ax_raw])
 
     def clear_calibration_plots(self, ax_raw: np.ndarray, ay_raw: np.ndarray, az_raw: np.ndarray, t_rel: np.ndarray) -> None:
         self.plot_yz_clean.clear()
@@ -357,6 +400,7 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         self.plot_x_check.clear()
         if len(t_rel) > 0:
             self.plot_x_check.plot(t_rel, ax_raw, pen=pg.mkPen('#f44747', width=1.2), name='Raw X')
+            self._apply_1d_zoom_limits(self.plot_x_check, t_rel, [ax_raw])
 
         self.region_static.setMovable(True)
         if self._left_edge_label:
@@ -389,8 +433,6 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         ay_clean = ay_raw - (ky * omega_sq + ty * d_omega_dt)
         az_clean = az_raw - (kz * omega_sq + tz * d_omega_dt)
 
-        # Сначала открываем второй график и обновляем геометрию компоновщика,
-        # чтобы оба виджета (левый и правый) уже имели одинаковую ширину перед autoRange()
         self.plot_yz_clean.setVisible(True)
         self.plots_vbox.activate()
 
@@ -400,6 +442,7 @@ class CalibrationView(QDialog, Ui_CalibrationView):
         self.plot_x_check.clear()
         self.plot_x_check.plot(t_rel, ax_raw, pen=pg.mkPen('#f44747', width=1.2), name='Raw X')
         self.plot_x_check.plot(t_rel, ax_clean, pen=pg.mkPen('#4ec9b0', width=1.5), name='Clean X')
+        self._apply_1d_zoom_limits(self.plot_x_check, t_rel, [ax_raw, ax_clean])
 
     def cleanup_resources(self) -> None:
         if self._is_cleaned_up:
@@ -435,3 +478,4 @@ class CalibrationView(QDialog, Ui_CalibrationView):
     def closeEvent(self, event) -> None:
         self.cleanup_resources()
         super().closeEvent(event)
+
