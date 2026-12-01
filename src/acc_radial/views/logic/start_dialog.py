@@ -1,13 +1,13 @@
-# Part 1 of 2
 import os
 import sys
 import subprocess
 from pathlib import Path
-from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton
+from PyQt6.QtWidgets import QDialog
+
+from acc_radial.views.generated.ui_start_dialog import Ui_StartDialog
 
 
-class StartDialog(QDialog):
+class StartDialog(QDialog, Ui_StartDialog):
     """
     Стартовое модальное окно верификации файла сессии перед запуском калибровки.
     Режимы (mode):
@@ -26,8 +26,7 @@ class StartDialog(QDialog):
         parent=None,
     ):
         super().__init__(parent)
-        self.resize(560, 265)
-        self.setModal(True)
+        self.setupUi(self)
         self.is_closed_by_x = True
         self._abs_path = Path(result_path).resolve()
         self._mode = mode
@@ -48,13 +47,13 @@ class StartDialog(QDialog):
                     "<br><b>В данной сессии калибровки уже выполнена калибровка компенсации "
                     "геометрической неточности установки датчика акселерометра.</b><br><br>"
                     "Повторный запуск процесса приведет к перезаписи результатов новыми значениями "
-                    "при нажатии кнопки сохранить результат."
+                    "при нажатии кнопки «Сохранить результат»."
                 ),
                 "msg_ready": (
                     "<br><b>Выбран файл сессии для проведения расчетов.</b><br><br>"
                     "Коэффициенты компенсации геометрической неточности установки датчика акселерометра "
                     "(acc.installation_inaccuracy_compensation) будут рассчитаны и записаны в этот файл "
-                    "при нажатии кнопки сохранить результат."
+                    "при нажатии кнопки «Сохранить результат»."
                 ),
                 "btn_cancel": "Сменить файл калибровки",
                 "btn_ok": "ОК",
@@ -75,12 +74,12 @@ class StartDialog(QDialog):
                     "<br><b>Geometric installation inaccuracy compensation calibration for the accelerometer "
                     "has already been completed in this session.</b><br><br>"
                     "Restarting the process will overwrite the existing results with new values "
-                    "when you click the Save Result button."
+                    "when you click «Save Result»."
                 ),
                 "msg_ready": (
                     "<br><b>Device session file selected for execution.</b><br><br>"
                     "Accelerometer installation inaccuracy compensation parameters will be calculated and written "
-                    "to this file when you click Save Result."
+                    "to this file when you click «Save Result»."
                 ),
                 "btn_cancel": "Change Calibration File",
                 "btn_ok": "OK",
@@ -89,16 +88,9 @@ class StartDialog(QDialog):
         }
         lp = self.loc.get(lang, self.loc["English"])
         self.setWindowTitle(lp["title"])
-# Part 2 of 2
-        layout = QVBoxLayout(self)
-        lbl_dev = QLabel(f"<h2>{lp['device_lbl']} <span style='color: #1A237E;'>{device_number}</span></h2>")
-        lbl_dev.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(lbl_dev)
-
-        lbl_link = QLabel(f"<center><a href='#'>{self._abs_path.name}</a></center>")
-        lbl_link.setOpenExternalLinks(False)
-        lbl_link.linkActivated.connect(self._open_folder)
-        layout.addWidget(lbl_link)
+        self.lbl_dev.setText(f"<h2>{lp['device_lbl']} <span style='color: #1A237E;'>{device_number}</span></h2>")
+        self.lbl_link.setText(f"<center><a href='#' style='color: #3498db; font-weight: bold;'>{self._abs_path.name}</a></center>")
+        self.lbl_link.linkActivated.connect(self._open_folder)
 
         if mode == "missing_acc":
             msg_html = lp["msg_missing_acc"]
@@ -113,32 +105,25 @@ class StartDialog(QDialog):
             msg_html = lp["msg_ready"]
             ok_text = lp["btn_ok"]
 
-        lbl_msg = QLabel(msg_html)
-        lbl_msg.setWordWrap(True)
-        layout.addWidget(lbl_msg)
+        self.lbl_msg.setText(msg_html)
 
-        btn_row = QHBoxLayout()
-        self.btn_ok = QPushButton(ok_text)
+        self.btn_cancel.setText(lp["btn_cancel"])
+        self.btn_cancel.setStyleSheet("font-weight: bold; height: 30px; padding: 0 12px;")
+
+        self.btn_ok.setText(ok_text)
         if mode == "overwrite":
             self.btn_ok.setStyleSheet(
-                "QPushButton { background-color: #D32F2F; color: white; font-weight: bold; border-radius: 6px; height: 32px; }"
+                "QPushButton { background-color: #D32F2F; color: white; font-weight: bold; border-radius: 6px; height: 32px; padding: 0 16px; }"
                 "QPushButton:hover { background-color: #B71C1C; }"
             )
         else:
             self.btn_ok.setStyleSheet(
-                "QPushButton { background-color: #198754; color: white; font-weight: bold; border-radius: 6px; height: 32px; }"
+                "QPushButton { background-color: #198754; color: white; font-weight: bold; border-radius: 6px; height: 32px; padding: 0 16px; }"
                 "QPushButton:hover { background-color: #157347; }"
             )
-        self.btn_cancel = QPushButton(lp["btn_cancel"])
-        self.btn_cancel.setStyleSheet("font-weight: bold; height: 30px;")
 
         self.btn_ok.clicked.connect(self._handle_ok_click)
         self.btn_cancel.clicked.connect(self._handle_change_click)
-
-        btn_row.addWidget(self.btn_ok, 1)
-        btn_row.addStretch(1)
-        btn_row.addWidget(self.btn_cancel, 1)
-        layout.addLayout(btn_row)
 
     def _open_folder(self) -> None:
         folder_path = self._abs_path.parent

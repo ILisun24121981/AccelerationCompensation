@@ -1,4 +1,4 @@
-# Form implementation generated from reading ui file 'D:\My\Energy\Pycharm\REFACTORING\AccRadial\src\acc_radial\views\ui\start_dialog.ui'
+# Form implementation generated from reading ui file 'C:\Users\ILisun\Work\Pycharm\REFACTORING\AccRadial\src\acc_radial\views\ui\start_dialog.ui'
 #
 # Created by: PyQt6 UI code generator 6.11.0
 #
@@ -31,14 +31,14 @@ class Ui_StartDialog(object):
         self.verticalLayout.addWidget(self.lbl_msg)
         self.btn_row = QtWidgets.QHBoxLayout()
         self.btn_row.setObjectName("btn_row")
-        self.btn_ok = QtWidgets.QPushButton(parent=StartDialog)
-        self.btn_ok.setObjectName("btn_ok")
-        self.btn_row.addWidget(self.btn_ok)
-        spacerItem = QtWidgets.QSpacerItem(40, 20, QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Minimum)
-        self.btn_row.addItem(spacerItem)
         self.btn_cancel = QtWidgets.QPushButton(parent=StartDialog)
         self.btn_cancel.setObjectName("btn_cancel")
         self.btn_row.addWidget(self.btn_cancel)
+        spacerItem = QtWidgets.QSpacerItem(40, 20, QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Minimum)
+        self.btn_row.addItem(spacerItem)
+        self.btn_ok = QtWidgets.QPushButton(parent=StartDialog)
+        self.btn_ok.setObjectName("btn_ok")
+        self.btn_row.addWidget(self.btn_ok)
         self.verticalLayout.addLayout(self.btn_row)
 
         self.retranslateUi(StartDialog)
@@ -50,5 +50,5 @@ class Ui_StartDialog(object):
         self.lbl_dev.setText(_translate("StartDialog", "<h2>Device Number: -</h2>"))
         self.lbl_link.setText(_translate("StartDialog", "-"))
         self.lbl_msg.setText(_translate("StartDialog", "Session file check"))
-        self.btn_ok.setText(_translate("StartDialog", "OK"))
         self.btn_cancel.setText(_translate("StartDialog", "Change Calibration File"))
+        self.btn_ok.setText(_translate("StartDialog", "OK"))
