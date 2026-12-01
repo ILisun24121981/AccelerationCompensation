@@ -2,6 +2,7 @@ import os
 import sys
 import subprocess
 from pathlib import Path
+from PyQt6 import QtCore
 from PyQt6.QtWidgets import QDialog
 
 from acc_radial.views.generated.ui_start_dialog import Ui_StartDialog
@@ -26,6 +27,7 @@ class StartDialog(QDialog, Ui_StartDialog):
         parent=None,
     ):
         super().__init__(parent)
+        self.setAttribute(QtCore.Qt.WidgetAttribute.WA_DeleteOnClose)
         self.setupUi(self)
         self.is_closed_by_x = True
         self._abs_path = Path(result_path).resolve()
