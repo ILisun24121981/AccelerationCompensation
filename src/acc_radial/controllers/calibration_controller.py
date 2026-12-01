@@ -1,4 +1,5 @@
 # src/acc_radial/controllers/calibration_controller.py — Часть 1 из 4
+import os
 from pathlib import Path
 from typing import Dict, Any, Optional
 import numpy as np
@@ -17,9 +18,10 @@ from acc_radial.views.logic.calibration_view import CalibrationView
 class CalibrationController(QObject):
     """Центральный контроллер модуля калибровки центробежного ускорения (AccRadial)."""
 
-    def __init__(self, parent_window: Optional[QWidget] = None):
+    def __init__(self, parent_window: Optional[QWidget] = None, project_root: Optional[str] = None):
         super().__init__()
         self._parent_window = parent_window
+        self.base_dir = Path(project_root) if project_root else Path(os.getcwd())
 
         self.settings_manager = SettingsManager(parent=self._parent_window)
         self.file_manager = CalibrationFileManager()
@@ -352,8 +354,8 @@ class CalibrationController(QObject):
             if self.view:
                 self.view.accept()
 
-            self.settings_manager.save_setting("Last Calibration File Path", "", parent=self._parent_window)
-            self.settings_manager.calibration_file_path = Path("")
+            # self.settings_manager.save_setting("Last Calibration File Path", "", parent=self._parent_window)
+            # self.settings_manager.calibration_file_path = Path("")
 
             self.workflow_controller.show_save_success(
                 filename=saved_path.name,

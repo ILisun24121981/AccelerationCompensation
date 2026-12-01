@@ -1,0 +1,61 @@
+app
+├── acc_radial
+│   ├── controllers
+│   │   ├── __init__.py
+│   │   ├── calibration_controller.py
+│   │   └── session_workflow_controller.py
+│   ├── models
+│   │   ├── algorithms
+│   │   │   ├── __init__.py
+│   │   │   └── centripetal_calibrator.py
+│   │   ├── managers
+│   │   │   ├── __init__.py
+│   │   │   ├── calibration_file_manager.py
+│   │   │   ├── calibration_session_manager.py
+│   │   │   └── settings_manager.py
+│   │   ├── __init__.py
+│   │   └── calibration_model.py
+│   ├── resources
+│   │   ├── __init__.py
+│   │   ├── qtbase_en.qm
+│   │   └── qtbase_ru.qm
+│   ├── views
+│   │   ├── generated
+│   │   │   ├── ui_calibration_panel.py
+│   │   │   ├── ui_calibration_view.py
+│   │   │   ├── ui_errors.py
+│   │   │   ├── ui_save_success_dialog.py
+│   │   │   ├── ui_select_file_dialog.py
+│   │   │   ├── ui_settings_dialog.py
+│   │   │   └── ui_start_dialog.py
+│   │   ├── logic
+│   │   │   ├── __init__.py
+│   │   │   ├── calibration_panel.py
+│   │   │   ├── calibration_view.py
+│   │   │   ├── errors.py
+│   │   │   ├── save_success_dialog.py
+│   │   │   ├── select_file_dialog.py
+│   │   │   ├── settings_dialog.py
+│   │   │   └── start_dialog.py
+│   │   ├── templates
+│   │   │   ├── __init__.py
+│   │   │   └── calibration_templates.py
+│   │   ├── ui
+│   │   │   ├── calibration_panel.ui
+│   │   │   ├── calibration_view.ui
+│   │   │   ├── create_file_dialog.ui
+│   │   │   ├── errors.ui
+│   │   │   ├── save_success_dialog.ui
+│   │   │   ├── select_file_dialog.ui
+│   │   │   ├── settings_dialog.ui
+│   │   │   └── start_dialog.ui
+│   │   └── __init__.py
+│   ├── __init__.py
+│   ├── FolderStructureTree.py
+│   └── structure.txt
+└── acc_radial.egg-info
+    ├── dependency_links.txt
+    ├── PKG-INFO
+    ├── requires.txt
+    ├── SOURCES.txt
+    └── top_level.txt
